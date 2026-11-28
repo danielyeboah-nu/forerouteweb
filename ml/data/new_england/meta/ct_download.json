@@ -1,0 +1,20 @@
+{
+  "state": "CT",
+  "name": "Connecticut",
+  "downloaded_at": "2026-11-28T14:55:44Z",
+  "service_count_sum": 1227614,
+  "raw_rows": 1227614,
+  "normalized_rows": 1227614,
+  "layers": [
+    {
+      "url": "https://gis.cti.uconn.edu/arcgis/rest/services/Crash_Dashboards/ConnecticutCrash/FeatureServer/0",
+      "service_count": 1227614,
+      "downloaded": 1227614
+    }
+  ],
+  "raw_path": "data/new_england/raw/ct_crashes.parquet",
+  "normalized_path": "data/new_england/normalized/ct_crashes.parquet",
+  "null_coords": 0,
+  "outside_bbox": 1,
+  "wildlife_true": 14661
+}

@@ -1,0 +1,20 @@
+{
+  "state": "RI",
+  "name": "Rhode Island",
+  "downloaded_at": "2026-11-28T14:48:30Z",
+  "service_count_sum": 148459,
+  "raw_rows": 148459,
+  "normalized_rows": 148459,
+  "layers": [
+    {
+      "url": "https://services1.arcgis.com/9lDFdeC4JIBgML6L/arcgis/rest/services/RIDOT_KABCO_Crashes/FeatureServer/0",
+      "service_count": 148459,
+      "downloaded": 148459
+    }
+  ],
+  "raw_path": "data/new_england/raw/ri_crashes.parquet",
+  "normalized_path": "data/new_england/normalized/ri_crashes.parquet",
+  "null_coords": 0,
+  "outside_bbox": 1952,
+  "wildlife_true": 0
+}

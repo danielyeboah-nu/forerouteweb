@@ -1,0 +1,20 @@
+{
+  "state": "ME",
+  "name": "Maine",
+  "downloaded_at": "2026-11-28T14:47:56Z",
+  "service_count_sum": 362452,
+  "raw_rows": 362452,
+  "normalized_rows": 362452,
+  "layers": [
+    {
+      "url": "https://services1.arcgis.com/RbMX0mRVOFNTdLzd/arcgis/rest/services/Crashes_Attributes_10_Year_and_Current_Year_Test_View/FeatureServer/44",
+      "service_count": 362452,
+      "downloaded": 362452
+    }
+  ],
+  "raw_path": "data/new_england/raw/me_crashes.parquet",
+  "normalized_path": "data/new_england/normalized/me_crashes.parquet",
+  "null_coords": 0,
+  "outside_bbox": 0,
+  "wildlife_true": 70075
+}
