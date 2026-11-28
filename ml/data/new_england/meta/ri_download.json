@@ -16,5 +16,6 @@
   "normalized_path": "data/new_england/normalized/ri_crashes.parquet",
   "null_coords": 0,
   "outside_bbox": 1952,
-  "wildlife_true": 0
+  "wildlife_true": 0,
+  "renormalized_at": "2026-11-28T15:13:31Z"
 }

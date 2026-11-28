@@ -16,5 +16,6 @@
   "normalized_path": "data/new_england/normalized/ct_crashes.parquet",
   "null_coords": 0,
   "outside_bbox": 1,
-  "wildlife_true": 14661
+  "wildlife_true": 14661,
+  "renormalized_at": "2026-11-28T15:13:07Z"
 }

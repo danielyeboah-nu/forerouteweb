@@ -41,5 +41,6 @@
   "normalized_path": "data/new_england/normalized/ma_crashes.parquet",
   "null_coords": 31363,
   "outside_bbox": 3,
-  "wildlife_true": 24470
+  "wildlife_true": 24470,
+  "renormalized_at": "2026-11-28T15:13:03Z"
 }

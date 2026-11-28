@@ -1,5 +1,26 @@
 {
   "states": {
+    "RI": {
+      "state": "RI",
+      "name": "Rhode Island",
+      "downloaded_at": "2026-11-28T14:48:30Z",
+      "service_count_sum": 148459,
+      "raw_rows": 148459,
+      "normalized_rows": 148459,
+      "layers": [
+        {
+          "url": "https://services1.arcgis.com/9lDFdeC4JIBgML6L/arcgis/rest/services/RIDOT_KABCO_Crashes/FeatureServer/0",
+          "service_count": 148459,
+          "downloaded": 148459
+        }
+      ],
+      "raw_path": "data/new_england/raw/ri_crashes.parquet",
+      "normalized_path": "data/new_england/normalized/ri_crashes.parquet",
+      "null_coords": 0,
+      "outside_bbox": 1952,
+      "wildlife_true": 0,
+      "renormalized_at": "2026-11-28T15:13:31Z"
+    },
     "CT": {
       "state": "CT",
       "name": "Connecticut",
@@ -18,7 +39,29 @@
       "normalized_path": "data/new_england/normalized/ct_crashes.parquet",
       "null_coords": 0,
       "outside_bbox": 1,
-      "wildlife_true": 14661
+      "wildlife_true": 14661,
+      "renormalized_at": "2026-11-28T15:13:07Z"
+    },
+    "ME": {
+      "state": "ME",
+      "name": "Maine",
+      "downloaded_at": "2026-11-28T14:47:56Z",
+      "service_count_sum": 362452,
+      "raw_rows": 362452,
+      "normalized_rows": 362452,
+      "layers": [
+        {
+          "url": "https://services1.arcgis.com/RbMX0mRVOFNTdLzd/arcgis/rest/services/Crashes_Attributes_10_Year_and_Current_Year_Test_View/FeatureServer/44",
+          "service_count": 362452,
+          "downloaded": 362452
+        }
+      ],
+      "raw_path": "data/new_england/raw/me_crashes.parquet",
+      "normalized_path": "data/new_england/normalized/me_crashes.parquet",
+      "null_coords": 0,
+      "outside_bbox": 0,
+      "wildlife_true": 70075,
+      "renormalized_at": "2026-11-28T15:12:58Z"
     },
     "MA": {
       "state": "MA",
@@ -63,47 +106,8 @@
       "normalized_path": "data/new_england/normalized/ma_crashes.parquet",
       "null_coords": 31363,
       "outside_bbox": 3,
-      "wildlife_true": 24470
-    },
-    "ME": {
-      "state": "ME",
-      "name": "Maine",
-      "downloaded_at": "2026-11-28T14:47:56Z",
-      "service_count_sum": 362452,
-      "raw_rows": 362452,
-      "normalized_rows": 362452,
-      "layers": [
-        {
-          "url": "https://services1.arcgis.com/RbMX0mRVOFNTdLzd/arcgis/rest/services/Crashes_Attributes_10_Year_and_Current_Year_Test_View/FeatureServer/44",
-          "service_count": 362452,
-          "downloaded": 362452
-        }
-      ],
-      "raw_path": "data/new_england/raw/me_crashes.parquet",
-      "normalized_path": "data/new_england/normalized/me_crashes.parquet",
-      "null_coords": 0,
-      "outside_bbox": 0,
-      "wildlife_true": 70075
-    },
-    "RI": {
-      "state": "RI",
-      "name": "Rhode Island",
-      "downloaded_at": "2026-11-28T14:48:30Z",
-      "service_count_sum": 148459,
-      "raw_rows": 148459,
-      "normalized_rows": 148459,
-      "layers": [
-        {
-          "url": "https://services1.arcgis.com/9lDFdeC4JIBgML6L/arcgis/rest/services/RIDOT_KABCO_Crashes/FeatureServer/0",
-          "service_count": 148459,
-          "downloaded": 148459
-        }
-      ],
-      "raw_path": "data/new_england/raw/ri_crashes.parquet",
-      "normalized_path": "data/new_england/normalized/ri_crashes.parquet",
-      "null_coords": 0,
-      "outside_bbox": 1952,
-      "wildlife_true": 0
+      "wildlife_true": 24470,
+      "renormalized_at": "2026-11-28T15:13:03Z"
     },
     "VT": {
       "state": "VT",
@@ -123,7 +127,8 @@
       "normalized_path": "data/new_england/normalized/vt_crashes.parquet",
       "null_coords": 2896,
       "outside_bbox": 0,
-      "wildlife_true": 4659
+      "wildlife_true": 4659,
+      "renormalized_at": "2026-11-28T15:13:07Z"
     }
   },
   "nh_note": "New Hampshire has no public statewide crash-level GIS layer. Fallback: NHTSA FARS fatal-only (STATE=33). No data fetched.",

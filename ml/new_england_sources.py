@@ -93,16 +93,20 @@ def _kabco_from_series(series: pd.Series) -> pd.Series:
         ),
         "O",
     )
-    out = out.mask(su.str.contains("FATAL") | su.str.endswith("(K)") | su.str.contains("KILLED"), "K")
+    # "Non-fatal injury" must not become K
+    is_fatal = (
+        (su.str.contains("FATAL") | su.str.endswith("(K)") | su.str.contains("KILLED"))
+        & ~su.str.contains("NON-FATAL")
+        & ~su.str.contains("NONFATAL")
+    )
+    out = out.mask(is_fatal, "K")
     out = out.mask(
         su.str.contains("SUSPECTED SERIOUS")
-        | su.str.contains("SEVERE")
+        | (su.str.contains("SEVERE") & ~su.str.contains("NON"))
         | su.str.endswith("(A)")
-        | su.str.contains("INCAPACITATING"),
+        | (su.str.contains("INCAPACITATING") & ~su.str.contains("NON-INCAPACITATING")),
         "A",
     )
-    # Avoid matching "NON-INCAPACITATING" as A — already handled after A? Order matters:
-    # re-apply B after A for non-incapacitating / minor
     out = out.mask(
         su.str.contains("NON-INCAPACITATING")
         | su.str.contains("SUSPECTED MINOR")
@@ -111,7 +115,6 @@ def _kabco_from_series(series: pd.Series) -> pd.Series:
         "B",
     )
     out = out.mask(su.str.contains("POSSIBLE") | su.str.endswith("(C)"), "C")
-    # Direct single-letter already set; empty → None
     out = out.mask(s.eq(""), None)
     return out
 
@@ -302,44 +305,78 @@ def normalize_vt(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def _parse_ri_crash_ts(df: pd.DataFrame) -> pd.Series:
-    date_ts = pd.to_datetime(_series_or_empty(df, "CrashDate"), errors="coerce", utc=True)
-    time_v = _series_or_empty(df, "CrashTime")
-    digits = time_v.fillna("").astype(str).str.replace(r"\D", "", regex=True)
+    """RI CrashTime is messy: HHMMSS digits and H:MM AM/PM. Parse explicitly.
 
-    hh = pd.Series(0, index=df.index)
-    mm = pd.Series(0, index=df.index)
-    ss = pd.Series(0, index=df.index)
+    Bulk pd.to_datetime on mixed formats drops AM/PM, so we never rely on it here.
+    """
+    date_v = _series_or_empty(df, "CrashDate").fillna("").astype(str).str.strip()
+    time_v = _series_or_empty(df, "CrashTime").fillna("").astype(str).str.strip()
+    date_ts = pd.to_datetime(date_v, errors="coerce", utc=True)
+
+    digits = time_v.str.replace(r"\D", "", regex=True)
     dlen = digits.str.len()
+    upper = time_v.str.upper()
+    has_pm = upper.str.contains(r"\bPM\b", regex=True, na=False)
+    has_am = upper.str.contains(r"\bAM\b", regex=True, na=False)
+
+    def _ints(s: pd.Series) -> pd.Series:
+        return pd.to_numeric(s, errors="coerce").astype("Int64")
+
+    hh = pd.Series(pd.NA, index=df.index, dtype="Int64")
+    mm = pd.Series(pd.NA, index=df.index, dtype="Int64")
+    ss = pd.Series(0, index=df.index, dtype="Int64")
 
     m6 = dlen >= 6
-    hh = hh.mask(m6, digits.str.slice(0, 2).astype("Int64"))
-    mm = mm.mask(m6, digits.str.slice(2, 4).astype("Int64"))
-    ss = ss.mask(m6, digits.str.slice(4, 6).astype("Int64"))
+    hh = hh.mask(m6, _ints(digits.str.slice(0, 2)))
+    mm = mm.mask(m6, _ints(digits.str.slice(2, 4)))
+    ss = ss.mask(m6, _ints(digits.str.slice(4, 6)))
 
-    m5 = dlen.eq(5)
-    hh = hh.mask(m5, digits.str.slice(0, 1).astype("Int64"))
-    mm = mm.mask(m5, digits.str.slice(1, 3).astype("Int64"))
-    ss = ss.mask(m5, digits.str.slice(3, 5).astype("Int64"))
+    m5 = dlen.eq(5)  # HMMSS
+    hh = hh.mask(m5, _ints(digits.str.slice(0, 1)))
+    mm = mm.mask(m5, _ints(digits.str.slice(1, 3)))
+    ss = ss.mask(m5, _ints(digits.str.slice(3, 5)))
 
-    m4 = dlen.eq(4)
-    hh = hh.mask(m4, digits.str.slice(0, 2).astype("Int64"))
-    mm = mm.mask(m4, digits.str.slice(2, 4).astype("Int64"))
+    m4 = dlen.eq(4)  # HHMM or H:MM with leading 0 already in digits
+    hh = hh.mask(m4, _ints(digits.str.slice(0, 2)))
+    mm = mm.mask(m4, _ints(digits.str.slice(2, 4)))
+
+    m3 = dlen.eq(3)  # HMM
+    hh = hh.mask(m3, _ints(digits.str.slice(0, 1)))
+    mm = mm.mask(m3, _ints(digits.str.slice(1, 3)))
 
     m12 = dlen.isin([1, 2])
-    hh = hh.mask(m12, digits.astype("Int64"))
+    hh = hh.mask(m12, _ints(digits))
+    mm = mm.mask(m12, 0)
 
-    valid = date_ts.notna() & hh.between(0, 23) & mm.between(0, 59) & ss.between(0, 59) & (dlen > 0)
-    # Build timestamps where time parsed; else date-only; else ReportDate
-    out = date_ts.copy()
+    # 12-hour clock with AM/PM
+    hh12 = has_am | has_pm
+    hh = hh.mask(hh12 & has_pm & hh.eq(12), 12)
+    hh = hh.mask(hh12 & has_pm & hh.ne(12) & hh.between(1, 11), hh + 12)
+    hh = hh.mask(hh12 & has_am & hh.eq(12), 0)
+
+    valid = (
+        date_ts.notna()
+        & time_v.ne("")
+        & hh.notna()
+        & mm.notna()
+        & hh.between(0, 23)
+        & mm.between(0, 59)
+        & ss.fillna(0).between(0, 59)
+    )
+    parsed = pd.Series(pd.NaT, index=df.index, dtype="datetime64[ns, UTC]")
     if valid.any():
-        delta = pd.to_timedelta(hh.fillna(0).astype(int), unit="h") + pd.to_timedelta(
-            mm.fillna(0).astype(int), unit="m"
-        ) + pd.to_timedelta(ss.fillna(0).astype(int), unit="s")
-        out = out.mask(valid, date_ts.dt.normalize() + delta)
-    missing = out.isna()
-    if missing.any():
-        out = out.fillna(_to_ts(_series_or_empty(df, "ReportDate")))
-    return out
+        delta = (
+            pd.to_timedelta(hh.fillna(0).astype(int), unit="h")
+            + pd.to_timedelta(mm.fillna(0).astype(int), unit="m")
+            + pd.to_timedelta(ss.fillna(0).astype(int), unit="s")
+        )
+        parsed = parsed.mask(valid, date_ts.dt.normalize() + delta)
+
+    date_only = parsed.isna() & date_ts.notna()
+    parsed = parsed.mask(date_only, date_ts)
+    if parsed.isna().any():
+        parsed = parsed.fillna(_to_ts(_series_or_empty(df, "ReportDate")))
+    return parsed
 
 
 def normalize_ri(df: pd.DataFrame) -> pd.DataFrame:
