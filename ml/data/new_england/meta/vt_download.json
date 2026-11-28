@@ -1,0 +1,21 @@
+{
+  "state": "VT",
+  "name": "Vermont",
+  "downloaded_at": "2026-11-28T14:45:51Z",
+  "service_count_sum": 183115,
+  "raw_rows": 183115,
+  "normalized_rows": 183115,
+  "layers": [
+    {
+      "url": "https://services1.arcgis.com/NXmBVyW5TaiCXqFs/arcgis/rest/services/CrashPQT/FeatureServer/0",
+      "service_count": 183115,
+      "downloaded": 183115
+    }
+  ],
+  "raw_path": "data/new_england/raw/vt_crashes.parquet",
+  "normalized_path": "data/new_england/normalized/vt_crashes.parquet",
+  "null_coords": 2896,
+  "outside_bbox": 0,
+  "wildlife_true": 4659,
+  "renormalized_at": "2026-11-28T15:13:07Z"
+}

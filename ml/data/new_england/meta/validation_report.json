@@ -1,0 +1,226 @@
+{
+  "ME": {
+    "state": "ME",
+    "bbox": [
+      -71.2,
+      42.95,
+      -66.85,
+      47.5
+    ],
+    "service_count_sum": 362452,
+    "raw_rows": 362452,
+    "normalized_rows": 362452,
+    "count_match": true,
+    "layers": [
+      {
+        "url": "https://services1.arcgis.com/RbMX0mRVOFNTdLzd/arcgis/rest/services/Crashes_Attributes_10_Year_and_Current_Year_Test_View/FeatureServer/44",
+        "returnCountOnly": 362452
+      }
+    ],
+    "null_lat": 0,
+    "null_lon": 0,
+    "null_coords": 0,
+    "in_state_bbox": 362452,
+    "outside_state_bbox": 0,
+    "unknown_bbox": 0,
+    "severity_value_counts": {
+      "O": 275897,
+      "C": 48580,
+      "B": 29463,
+      "A": 6860,
+      "K": 1652
+    },
+    "mode_value_counts": {
+      "vehicle": 357514,
+      "pedestrian": 2862,
+      "cyclist": 2076
+    },
+    "wildlife_true": 70075,
+    "crash_ts_null": 0,
+    "ts_min": "2016-01-01 05:11:00+00:00",
+    "ts_max": "2026-11-20 11:10:00+00:00"
+  },
+  "MA": {
+    "state": "MA",
+    "bbox": [
+      -73.55,
+      41.2,
+      -69.85,
+      42.95
+    ],
+    "service_count_sum": 771884,
+    "raw_rows": 771884,
+    "normalized_rows": 771884,
+    "count_match": true,
+    "layers": [
+      {
+        "url": "https://gis.crashdata.dot.mass.gov/arcgis/rest/services/MassDOT/MASSDOT_ODP_OPEN_2021/FeatureServer/0",
+        "returnCountOnly": 125212
+      },
+      {
+        "url": "https://gis.crashdata.dot.mass.gov/arcgis/rest/services/MassDOT/MASSDOT_ODP_OPEN_2022/FeatureServer/0",
+        "returnCountOnly": 134472
+      },
+      {
+        "url": "https://gis.crashdata.dot.mass.gov/arcgis/rest/services/MassDOT/MASSDOT_ODP_OPEN_2023v/FeatureServer/0",
+        "returnCountOnly": 135326
+      },
+      {
+        "url": "https://gis.crashdata.dot.mass.gov/arcgis/rest/services/MassDOT/MASSDOT_ODP_OPEN_2024/FeatureServer/0",
+        "returnCountOnly": 135407
+      },
+      {
+        "url": "https://gis.crashdata.dot.mass.gov/arcgis/rest/services/MassDOT/MASSDOT_ODP_OPEN_2025/FeatureServer/0",
+        "returnCountOnly": 130929
+      },
+      {
+        "url": "https://gis.crashdata.dot.mass.gov/arcgis/rest/services/MassDOT/MASSDOT_ODP_OPEN_2026/FeatureServer/0",
+        "returnCountOnly": 110538
+      }
+    ],
+    "null_lat": 31363,
+    "null_lon": 31363,
+    "null_coords": 31363,
+    "in_state_bbox": 740518,
+    "outside_state_bbox": 3,
+    "unknown_bbox": 31363,
+    "severity_value_counts": {
+      "O": 558640,
+      "B": 106796,
+      "C": 56694,
+      "nan": 33818,
+      "A": 13865,
+      "K": 2071
+    },
+    "mode_value_counts": {
+      "vehicle": 750106,
+      "pedestrian": 13219,
+      "cyclist": 8559
+    },
+    "wildlife_true": 24470,
+    "crash_ts_null": 273,
+    "ts_min": "2021-01-01 00:05:00+00:00",
+    "ts_max": "2026-11-27 12:25:00+00:00"
+  },
+  "CT": {
+    "state": "CT",
+    "bbox": [
+      -73.75,
+      40.95,
+      -71.75,
+      42.1
+    ],
+    "service_count_sum": 1227614,
+    "raw_rows": 1227614,
+    "normalized_rows": 1227614,
+    "count_match": true,
+    "layers": [
+      {
+        "url": "https://gis.cti.uconn.edu/arcgis/rest/services/Crash_Dashboards/ConnecticutCrash/FeatureServer/0",
+        "returnCountOnly": 1227614
+      }
+    ],
+    "null_lat": 0,
+    "null_lon": 0,
+    "null_coords": 0,
+    "in_state_bbox": 1227613,
+    "outside_state_bbox": 1,
+    "unknown_bbox": 0,
+    "severity_value_counts": {
+      "O": 925850,
+      "C": 154436,
+      "B": 129454,
+      "A": 14657,
+      "K": 3217
+    },
+    "mode_value_counts": {
+      "vehicle": 1209390,
+      "pedestrian": 13671,
+      "cyclist": 4553
+    },
+    "wildlife_true": 14661,
+    "crash_ts_null": 0,
+    "ts_min": "2015-01-01 05:03:00+00:00",
+    "ts_max": "2026-11-27 03:13:00+00:00"
+  },
+  "VT": {
+    "state": "VT",
+    "bbox": [
+      -73.45,
+      42.7,
+      -71.45,
+      45.05
+    ],
+    "service_count_sum": 183115,
+    "raw_rows": 183115,
+    "normalized_rows": 183115,
+    "count_match": true,
+    "layers": [
+      {
+        "url": "https://services1.arcgis.com/NXmBVyW5TaiCXqFs/arcgis/rest/services/CrashPQT/FeatureServer/0",
+        "returnCountOnly": 183115
+      }
+    ],
+    "null_lat": 2896,
+    "null_lon": 2896,
+    "null_coords": 2896,
+    "in_state_bbox": 180219,
+    "outside_state_bbox": 0,
+    "unknown_bbox": 2896,
+    "severity_value_counts": {
+      "O": 124911,
+      "nan": 57214,
+      "K": 990
+    },
+    "mode_value_counts": {
+      "vehicle": 179680,
+      "pedestrian": 2089,
+      "cyclist": 1346
+    },
+    "wildlife_true": 4659,
+    "crash_ts_null": 123,
+    "ts_min": "2010-01-01 00:00:00+00:00",
+    "ts_max": "2026-11-27 12:24:00+00:00"
+  },
+  "RI": {
+    "state": "RI",
+    "bbox": [
+      -71.95,
+      41.1,
+      -71.05,
+      42.05
+    ],
+    "service_count_sum": 148459,
+    "raw_rows": 148459,
+    "normalized_rows": 148459,
+    "count_match": true,
+    "layers": [
+      {
+        "url": "https://services1.arcgis.com/9lDFdeC4JIBgML6L/arcgis/rest/services/RIDOT_KABCO_Crashes/FeatureServer/0",
+        "returnCountOnly": 148459
+      }
+    ],
+    "null_lat": 0,
+    "null_lon": 0,
+    "null_coords": 0,
+    "in_state_bbox": 146507,
+    "outside_state_bbox": 1952,
+    "unknown_bbox": 0,
+    "severity_value_counts": {
+      "O": 120205,
+      "C": 23247,
+      "B": 3624,
+      "A": 1121,
+      "K": 262
+    },
+    "mode_value_counts": {
+      "vehicle": 145385,
+      "pedestrian": 2010,
+      "cyclist": 1064
+    },
+    "wildlife_true": 0,
+    "crash_ts_null": 0,
+    "ts_min": "2021-01-01 00:13:00+00:00",
+    "ts_max": "2025-12-31 23:18:00+00:00"
+  }
+}
