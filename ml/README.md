@@ -8,7 +8,11 @@ Trains three classifiers on the ForeRoute segment dataset, logs runs to MLflow, 
 ml/
 ├── data/                          # CSVs copied from the iOS project
 │   ├── fore_route_segments.csv
-│   └── fore_route_segments_large.csv
+│   ├── fore_route_segments_large.csv
+│   └── new_england/               # statewide crash Parquets (Git LFS); see data/new_england/README.md
+├── download_new_england_crashes.py
+├── validate_new_england_crashes.py
+├── new_england_sources.py
 ├── train.py                       # entry point
 ├── requirements.txt
 ├── Makefile

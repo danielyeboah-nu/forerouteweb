@@ -1,0 +1,46 @@
+{
+  "state": "MA",
+  "name": "Massachusetts",
+  "downloaded_at": "2026-11-28T15:02:30Z",
+  "service_count_sum": 771884,
+  "raw_rows": 771884,
+  "normalized_rows": 771884,
+  "layers": [
+    {
+      "url": "https://gis.crashdata.dot.mass.gov/arcgis/rest/services/MassDOT/MASSDOT_ODP_OPEN_2021/FeatureServer/0",
+      "service_count": 125212,
+      "downloaded": 125212
+    },
+    {
+      "url": "https://gis.crashdata.dot.mass.gov/arcgis/rest/services/MassDOT/MASSDOT_ODP_OPEN_2022/FeatureServer/0",
+      "service_count": 134472,
+      "downloaded": 134472
+    },
+    {
+      "url": "https://gis.crashdata.dot.mass.gov/arcgis/rest/services/MassDOT/MASSDOT_ODP_OPEN_2023v/FeatureServer/0",
+      "service_count": 135326,
+      "downloaded": 135326
+    },
+    {
+      "url": "https://gis.crashdata.dot.mass.gov/arcgis/rest/services/MassDOT/MASSDOT_ODP_OPEN_2024/FeatureServer/0",
+      "service_count": 135407,
+      "downloaded": 135407
+    },
+    {
+      "url": "https://gis.crashdata.dot.mass.gov/arcgis/rest/services/MassDOT/MASSDOT_ODP_OPEN_2025/FeatureServer/0",
+      "service_count": 130929,
+      "downloaded": 130929
+    },
+    {
+      "url": "https://gis.crashdata.dot.mass.gov/arcgis/rest/services/MassDOT/MASSDOT_ODP_OPEN_2026/FeatureServer/0",
+      "service_count": 110538,
+      "downloaded": 110538
+    }
+  ],
+  "raw_path": "data/new_england/raw/ma_crashes.parquet",
+  "normalized_path": "data/new_england/normalized/ma_crashes.parquet",
+  "null_coords": 31363,
+  "outside_bbox": 3,
+  "wildlife_true": 24470,
+  "renormalized_at": "2026-11-28T15:13:03Z"
+}
