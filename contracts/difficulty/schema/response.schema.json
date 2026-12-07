@@ -73,8 +73,8 @@
         "coverage_fraction": {
           "type": "number",
           "minimum": 0,
-          "maximum": 1,
-          "description": "Required even when out of coverage. Values below 0.8 fail the coverage rule."
+          "exclusiveMaximum": 0.8,
+          "description": "Required. Must be < 0.8 when reason=out_of_coverage (coverage rule threshold is 0.8)."
         },
         "thresholds_version": { "type": "string", "minLength": 1 },
         "model_version": { "type": "string", "minLength": 1 }

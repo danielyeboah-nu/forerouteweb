@@ -35,7 +35,16 @@ export function assertValidDifficultyResponse(value: DifficultyResult): Difficul
     if (typeof value.probability !== "number" || value.probability < 0 || value.probability > 1) {
       throw new Error("invalid difficulty response: probability");
     }
-  } else if (value.reason === "out_of_coverage" || value.reason === "model_unavailable") {
+  } else if (value.reason === "out_of_coverage") {
+    if (value.stars !== null) {
+      throw new Error("invalid difficulty response: stars must be null when reason is non-ok");
+    }
+    if (value.coverage_fraction >= COVERAGE_THRESHOLD) {
+      throw new Error(
+        `invalid difficulty response: coverage_fraction must be < ${COVERAGE_THRESHOLD} when reason=out_of_coverage`
+      );
+    }
+  } else if (value.reason === "model_unavailable") {
     if (value.stars !== null) {
       throw new Error("invalid difficulty response: stars must be null when reason is non-ok");
     }

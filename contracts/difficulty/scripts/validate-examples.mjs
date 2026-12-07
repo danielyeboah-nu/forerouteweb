@@ -89,6 +89,7 @@ const requiredInvalid = [
   "response-stars-with-non-ok-reason.json",
   "response-per-segment-stars.json",
   "response-stars-with-coverage-below-threshold.json",
+  "response-out-of-coverage-with-high-coverage.json",
 ];
 for (const name of requiredInvalid) {
   if (!invalidFiles.includes(name)) {
