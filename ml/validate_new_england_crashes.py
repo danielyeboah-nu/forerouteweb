@@ -68,8 +68,12 @@ def validate_state(state_key: str) -> dict:
         "mode_value_counts": {
             str(k): int(v) for k, v in norm["mode"].value_counts(dropna=False).items()
         },
-        "wildlife_true": int(norm["wildlife"].sum()),
+        "wildlife_true": int(norm["wildlife"].fillna(False).sum()),
+        "wildlife_null": int(norm["wildlife"].isna().sum()),
         "crash_ts_null": int(norm["crash_ts"].isna().sum()),
+        "crash_ts_local_null": int(norm["crash_ts_local"].isna().sum())
+        if "crash_ts_local" in norm.columns
+        else None,
         "ts_min": str(norm["crash_ts"].min()) if norm["crash_ts"].notna().any() else None,
         "ts_max": str(norm["crash_ts"].max()) if norm["crash_ts"].notna().any() else None,
     }

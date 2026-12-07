@@ -261,7 +261,8 @@ def download_state(state_key: str, workers: int = 4, skip_existing: bool = False
         "normalized_path": str(norm_path.relative_to(DATA_DIR.parent.parent)),
         "null_coords": int(norm["lat"].isna().sum() + (norm["lat"].notna() & norm["lon"].isna()).sum()),
         "outside_bbox": int((norm["in_state_bbox"] == False).sum()),  # noqa: E712
-        "wildlife_true": int(norm["wildlife"].sum()),
+        "wildlife_true": int(norm["wildlife"].fillna(False).sum()),
+        "wildlife_null": int(norm["wildlife"].isna().sum()),
     }
     META_DIR.mkdir(parents=True, exist_ok=True)
     meta_path.write_text(json.dumps(meta, indent=2) + "\n")
