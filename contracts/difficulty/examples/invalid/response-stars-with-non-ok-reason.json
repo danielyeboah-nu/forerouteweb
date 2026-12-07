@@ -1,0 +1,8 @@
+{
+  "stars": 2.5,
+  "reason": "out_of_coverage",
+  "probability": 0.2,
+  "coverage_fraction": 0.1,
+  "thresholds_version": "stars-v1-provisional",
+  "model_version": "mock-1"
+}

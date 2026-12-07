@@ -1,0 +1,17 @@
+{
+  "name": "@foreroute/difficulty-contract",
+  "private": true,
+  "version": "1.0.0",
+  "description": "JSON Schema + generated TS/Swift types for POST /api/difficulty",
+  "scripts": {
+    "generate": "./generate.sh",
+    "check:examples": "node scripts/validate-examples.mjs",
+    "check:drift": "node scripts/check-drift.mjs",
+    "check:mock": "node scripts/check-mock-difficulty.mjs"
+  },
+  "devDependencies": {
+    "ajv": "8.17.1",
+    "ajv-formats": "3.0.1",
+    "quicktype": "23.0.171"
+  }
+}

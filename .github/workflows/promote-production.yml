@@ -1,0 +1,155 @@
+name: Promote production (Cloud Run)
+
+# Deliberate production promotion: redeploy already-built, already-staged image
+# digests to the existing production Cloud Run services. Does not rebuild.
+on:
+  workflow_dispatch:
+    inputs:
+      web_image_digest:
+        description: "Full Artifact Registry digest URI for the web image (from staging deploy summary), e.g. REGION-docker.pkg.dev/PROJECT/REPO/forerouteweb@sha256:<digest>"
+        required: true
+        type: string
+      model_image_digest:
+        description: "Full Artifact Registry digest URI for the model image (from staging deploy summary), e.g. REGION-docker.pkg.dev/PROJECT/REPO/forerouteweb-model@sha256:<digest>"
+        required: true
+        type: string
+      confirm:
+        description: "Type promote to confirm production deploy"
+        required: true
+        type: string
+
+env:
+  PROJECT_ID: solid-choir-472118-q6
+  REGION: us-central1
+  # Existing production service names (unchanged).
+  PRODUCTION_SERVICE_NAME: forerouteweb
+  PRODUCTION_MODEL_SERVICE_NAME: forerouteweb-model
+  STAGING_SERVICE_NAME: forerouteweb-staging
+  STAGING_MODEL_SERVICE_NAME: forerouteweb-model-staging
+
+jobs:
+  guard:
+    name: Confirm promotion intent
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require confirm=promote
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          if [[ "$CONFIRM" != "promote" ]]; then
+            echo "Refusing production promote: set confirm input to exactly 'promote'" >&2
+            exit 1
+          fi
+      - name: Require digest URIs (no rebuild tags-only)
+        env:
+          WEB_IMAGE_DIGEST: ${{ inputs.web_image_digest }}
+          MODEL_IMAGE_DIGEST: ${{ inputs.model_image_digest }}
+        run: |
+          if [[ "$WEB_IMAGE_DIGEST" != *"@sha256:"* ]] || [[ "$MODEL_IMAGE_DIGEST" != *"@sha256:"* ]]; then
+            echo "Both image inputs must be digest URIs containing @sha256: (promote staged digests, do not rebuild)." >&2
+            exit 1
+          fi
+          if [[ "$WEB_IMAGE_DIGEST" == *"/forerouteweb-model@"* ]]; then
+            echo "web_image_digest looks like the model image; check inputs." >&2
+            exit 1
+          fi
+
+  image-content:
+    name: Image content check (repo policy)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      # Confirms current Dockerfiles / .dockerignore still exclude new_england.
+      # Promoted images were built under the same policy on the staging workflow.
+      - name: Assert build context excludes ml/data/new_england
+        run: ./scripts/check-image-contents.sh
+
+  promote:
+    name: Deploy staged digests to production
+    needs: [guard, image-content]
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # WIF inputs/secret names unchanged. Owner fixes invalid_target after merge.
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          project_id: ${{ env.PROJECT_ID }}
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up Google Cloud SDK
+        uses: google-github-actions/setup-gcloud@v3
+
+      - name: Verify digests match current staging services
+        env:
+          WEB_IMAGE_DIGEST: ${{ inputs.web_image_digest }}
+          MODEL_IMAGE_DIGEST: ${{ inputs.model_image_digest }}
+          REGION: ${{ env.REGION }}
+          STAGING_SERVICE_NAME: ${{ env.STAGING_SERVICE_NAME }}
+          STAGING_MODEL_SERVICE_NAME: ${{ env.STAGING_MODEL_SERVICE_NAME }}
+        run: |
+          set -euo pipefail
+          staging_web="$(gcloud run services describe "${STAGING_SERVICE_NAME}" \
+            --region="${REGION}" \
+            --format='value(spec.template.spec.containers[0].image)')"
+          staging_model="$(gcloud run services describe "${STAGING_MODEL_SERVICE_NAME}" \
+            --region="${REGION}" \
+            --format='value(spec.template.spec.containers[0].image)')"
+
+          echo "Staging web image:   ${staging_web}"
+          echo "Promote web image:   ${WEB_IMAGE_DIGEST}"
+          echo "Staging model image: ${staging_model}"
+          echo "Promote model image: ${MODEL_IMAGE_DIGEST}"
+
+          if [[ "${staging_web}" != "${WEB_IMAGE_DIGEST}" ]]; then
+            echo "web_image_digest does not match current ${STAGING_SERVICE_NAME} image." >&2
+            exit 1
+          fi
+          if [[ "${staging_model}" != "${MODEL_IMAGE_DIGEST}" ]]; then
+            echo "model_image_digest does not match current ${STAGING_MODEL_SERVICE_NAME} image." >&2
+            exit 1
+          fi
+
+      - name: Deploy model service to Cloud Run (production)
+        id: deploy-model
+        uses: google-github-actions/deploy-cloudrun@v3
+        with:
+          service: ${{ env.PRODUCTION_MODEL_SERVICE_NAME }}
+          region: ${{ env.REGION }}
+          image: ${{ inputs.model_image_digest }}
+          flags: --allow-unauthenticated --memory=1Gi --cpu=1 --timeout=300
+
+      - name: Deploy web service to Cloud Run (production)
+        uses: google-github-actions/deploy-cloudrun@v3
+        with:
+          service: ${{ env.PRODUCTION_SERVICE_NAME }}
+          region: ${{ env.REGION }}
+          image: ${{ inputs.web_image_digest }}
+          flags: --allow-unauthenticated
+          env_vars: |-
+            NEXT_PUBLIC_MAPBOX_TOKEN=${{ secrets.NEXT_PUBLIC_MAPBOX_TOKEN }}
+            OPENWEATHER_API_KEY=${{ secrets.OPENWEATHER_API_KEY }}
+            MLFLOW_SERVE_URL=${{ steps.deploy-model.outputs.url }}/invocations
+            DIFFICULTY_MOCK_ENABLED=false
+
+      - name: Production promote summary
+        env:
+          WEB_IMAGE_DIGEST: ${{ inputs.web_image_digest }}
+          MODEL_IMAGE_DIGEST: ${{ inputs.model_image_digest }}
+        run: |
+          {
+            echo "## Production promote"
+            echo ""
+            echo "- web image digest: \`${WEB_IMAGE_DIGEST}\`"
+            echo "- model image digest: \`${MODEL_IMAGE_DIGEST}\`"
+            echo "- production web service: \`${{ env.PRODUCTION_SERVICE_NAME }}\`"
+            echo "- production model service: \`${{ env.PRODUCTION_MODEL_SERVICE_NAME }}\`"
+          } >> "${GITHUB_STEP_SUMMARY}"

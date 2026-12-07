@@ -1,0 +1,114 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://foreroute.app/contracts/difficulty/v1/response",
+  "title": "DifficultyResponse",
+  "description": "POST /api/difficulty success body (v1). stars is null exactly when reason != ok. coverage_fraction is always required. A route is rated only when coverage_fraction >= 0.8 (owner decision); otherwise reason=out_of_coverage and stars=null. Mapping version is folded into thresholds_version. No per-segment stars.",
+  "oneOf": [
+    { "$ref": "#/definitions/DifficultyResponseOk" },
+    { "$ref": "#/definitions/DifficultyResponseOutOfCoverage" },
+    { "$ref": "#/definitions/DifficultyResponseModelUnavailable" }
+  ],
+  "definitions": {
+    "Stars": {
+      "description": "Whole-route difficulty in 0.5 steps from 1 to 5",
+      "type": "number",
+      "enum": [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5]
+    },
+    "DifficultyResponseOk": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "stars",
+        "reason",
+        "probability",
+        "coverage_fraction",
+        "thresholds_version",
+        "model_version"
+      ],
+      "properties": {
+        "stars": { "$ref": "#/definitions/Stars" },
+        "reason": { "const": "ok" },
+        "probability": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Route-level model probability (debug)"
+        },
+        "coverage_fraction": {
+          "type": "number",
+          "minimum": 0.8,
+          "maximum": 1,
+          "description": "Fraction of route length in coverage. Must be >= 0.8 when reason=ok."
+        },
+        "thresholds_version": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Star-threshold artifact version. Also serves as the mapping version (no separate mapping_version field)."
+        },
+        "model_version": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "DifficultyResponseOutOfCoverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "stars",
+        "reason",
+        "probability",
+        "coverage_fraction",
+        "thresholds_version",
+        "model_version"
+      ],
+      "properties": {
+        "stars": { "type": "null" },
+        "reason": { "const": "out_of_coverage" },
+        "probability": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "coverage_fraction": {
+          "type": "number",
+          "minimum": 0,
+          "exclusiveMaximum": 0.8,
+          "description": "Required. Must be < 0.8 when reason=out_of_coverage (coverage rule threshold is 0.8)."
+        },
+        "thresholds_version": { "type": "string", "minLength": 1 },
+        "model_version": { "type": "string", "minLength": 1 }
+      }
+    },
+    "DifficultyResponseModelUnavailable": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "stars",
+        "reason",
+        "probability",
+        "coverage_fraction",
+        "thresholds_version",
+        "model_version"
+      ],
+      "properties": {
+        "stars": { "type": "null" },
+        "reason": { "const": "model_unavailable" },
+        "probability": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Null if the model did not run"
+        },
+        "coverage_fraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Required even when the model is unavailable"
+        },
+        "thresholds_version": { "type": "string", "minLength": 1 },
+        "model_version": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

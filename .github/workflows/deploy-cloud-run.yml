@@ -1,17 +1,30 @@
-name: Deploy to Cloud Run
+name: Deploy staging to Cloud Run
 
+# Push to main builds images and deploys to STAGING services only.
+# Production is a separate promote-production.yml workflow (workflow_dispatch).
 on:
   push:
     branches:
       - main
+    # An ios/-only change must not rebuild or redeploy services.
+    paths:
+      - "web/**"
+      - "ml/**"
+      - "Dockerfile"
+      - "Dockerfile.model"
+      - ".dockerignore"
+      - ".github/docker/**"
+      - "scripts/check-image-contents.sh"
+      - ".github/workflows/deploy-cloud-run.yml"
   workflow_dispatch:
 
 env:
   PROJECT_ID: solid-choir-472118-q6
   REGION: us-central1
   ARTIFACT_REGISTRY_REPOSITORY: forerouteweb
-  SERVICE_NAME: forerouteweb
-  MODEL_SERVICE_NAME: forerouteweb-model
+  # Staging service names — never the production names on push to main.
+  STAGING_SERVICE_NAME: forerouteweb-staging
+  STAGING_MODEL_SERVICE_NAME: forerouteweb-model-staging
   IMAGE_NAME: forerouteweb
   MODEL_IMAGE_NAME: forerouteweb-model
 
@@ -44,17 +57,33 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-  deploy:
-    name: Build image and deploy
-    needs: test
+  image-content:
+    name: Image content check
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Assert images exclude ml/data/new_england
+        run: ./scripts/check-image-contents.sh
+
+  deploy-staging:
+    name: Build images and deploy staging
+    needs: [test, image-content]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      web_image: ${{ steps.web-digest.outputs.image }}
+      model_image: ${{ steps.model-digest.outputs.image }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # NOTE: as of 2026-12-07 this step fails with invalid_target on
+      # google-github-actions/auth. Auth/WIF secret values are intentionally
+      # unchanged in this PR (owner fixes after merge). See docs/cloud-run-staging-production.md.
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@v3
         with:
@@ -75,44 +104,78 @@ jobs:
           docker build \
             --file Dockerfile.model \
             --tag "${IMAGE}" \
+            --tag "${REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REGISTRY_REPOSITORY}/${MODEL_IMAGE_NAME}:staging" \
             .
           echo "image=${IMAGE}" >> "${GITHUB_OUTPUT}"
 
       - name: Push model image
-        run: docker push "${{ steps.build-model-image.outputs.image }}"
+        run: |
+          docker push "${{ steps.build-model-image.outputs.image }}"
+          docker push "${REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REGISTRY_REPOSITORY}/${MODEL_IMAGE_NAME}:staging"
 
-      - name: Deploy model service to Cloud Run
+      - name: Resolve model image digest
+        id: model-digest
+        run: |
+          DIGEST_REF="$(docker inspect --format='{{index .RepoDigests 0}}' "${{ steps.build-model-image.outputs.image }}")"
+          echo "image=${DIGEST_REF}" >> "${GITHUB_OUTPUT}"
+          echo "Model image digest: ${DIGEST_REF}"
+
+      - name: Deploy model service to Cloud Run (staging)
         id: deploy-model
         uses: google-github-actions/deploy-cloudrun@v3
         with:
-          service: ${{ env.MODEL_SERVICE_NAME }}
+          service: ${{ env.STAGING_MODEL_SERVICE_NAME }}
           region: ${{ env.REGION }}
-          image: ${{ steps.build-model-image.outputs.image }}
+          image: ${{ steps.model-digest.outputs.image }}
           flags: --allow-unauthenticated --memory=1Gi --cpu=1 --timeout=300
 
-      - name: Build image
+      - name: Build web image
         id: build-image
         run: |
           IMAGE="${REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REGISTRY_REPOSITORY}/${IMAGE_NAME}:${GITHUB_SHA}"
           docker build \
             --build-arg NEXT_PUBLIC_MAPBOX_TOKEN="${NEXT_PUBLIC_MAPBOX_TOKEN}" \
             --tag "${IMAGE}" \
+            --tag "${REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REGISTRY_REPOSITORY}/${IMAGE_NAME}:staging" \
             .
           echo "image=${IMAGE}" >> "${GITHUB_OUTPUT}"
         env:
           NEXT_PUBLIC_MAPBOX_TOKEN: ${{ secrets.NEXT_PUBLIC_MAPBOX_TOKEN }}
 
-      - name: Push image
-        run: docker push "${{ steps.build-image.outputs.image }}"
+      - name: Push web image
+        run: |
+          docker push "${{ steps.build-image.outputs.image }}"
+          docker push "${REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REGISTRY_REPOSITORY}/${IMAGE_NAME}:staging"
 
-      - name: Deploy to Cloud Run
+      - name: Resolve web image digest
+        id: web-digest
+        run: |
+          DIGEST_REF="$(docker inspect --format='{{index .RepoDigests 0}}' "${{ steps.build-image.outputs.image }}")"
+          echo "image=${DIGEST_REF}" >> "${GITHUB_OUTPUT}"
+          echo "Web image digest: ${DIGEST_REF}"
+
+      - name: Deploy web service to Cloud Run (staging)
         uses: google-github-actions/deploy-cloudrun@v3
         with:
-          service: ${{ env.SERVICE_NAME }}
+          service: ${{ env.STAGING_SERVICE_NAME }}
           region: ${{ env.REGION }}
-          image: ${{ steps.build-image.outputs.image }}
+          image: ${{ steps.web-digest.outputs.image }}
           flags: --allow-unauthenticated
           env_vars: |-
             NEXT_PUBLIC_MAPBOX_TOKEN=${{ secrets.NEXT_PUBLIC_MAPBOX_TOKEN }}
             OPENWEATHER_API_KEY=${{ secrets.OPENWEATHER_API_KEY }}
             MLFLOW_SERVE_URL=${{ steps.deploy-model.outputs.url }}/invocations
+            DIFFICULTY_MOCK_ENABLED=true
+
+      - name: Write staging image digests summary
+        run: |
+          {
+            echo "## Staging deploy"
+            echo ""
+            echo "- web image: \`${{ steps.web-digest.outputs.image }}\`"
+            echo "- model image: \`${{ steps.model-digest.outputs.image }}\`"
+            echo "- staging web service: \`${{ env.STAGING_SERVICE_NAME }}\`"
+            echo "- staging model service: \`${{ env.STAGING_MODEL_SERVICE_NAME }}\`"
+            echo ""
+            echo "Promote these digests to production via **Promote production (Cloud Run)** (workflow_dispatch)."
+          } >> "${GITHUB_STEP_SUMMARY}"
