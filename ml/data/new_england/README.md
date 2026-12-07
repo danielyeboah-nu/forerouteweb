@@ -32,10 +32,11 @@ Files are **Zstd-compressed Parquet** tracked with Git LFS (raw totals are ~2.7M
 | `state` | USPS code |
 | `crash_id` | Best stable id from the source |
 | `lat`, `lon` | WGS84; geometry used when attribute coords are missing/0,0 |
-| `crash_ts` | UTC timestamp (source timezones are often undocumented) |
+| `crash_ts` | True UTC timestamp |
+| `crash_ts_local` | Same instant in `America/New_York` (DST-aware) |
 | `severity_kabco` | `K`/`A`/`B`/`C`/`O` when mappable; null for VT “Injury” |
 | `mode` | Boston most-vulnerable rule: pedestrian > cyclist > vehicle |
-| `wildlife` | Animal/deer/moose (etc.) involvement when the source exposes it |
+| `wildlife` | Wild-animal involvement from first harmful event / crash type when the source exposes it; **null for RI** (no animal field) |
 | `in_state_bbox` | Point inside a rough state envelope (see validation) |
 
 ## Reproduce
@@ -85,7 +86,7 @@ See `meta/validation_report.json` for severity/mode/wildlife breakdowns and time
 | Services | `https://gis.crashdata.dot.mass.gov/arcgis/rest/services/MassDOT/MASSDOT_ODP_OPEN_{year}/FeatureServer/0` for 2021, 2022, **2023v**, 2024, 2025, 2026 |
 | Portal | [MassDOT IMPACT](https://apps.impact.dot.state.ma.us/cdp/home) · [Open Data Hub](https://massdot-impact-crashes-vhb.opendata.arcgis.com/) |
 | Years | 2021–2026 (2026 partial year) |
-| Key fields | `LAT`/`LON`, `CRASH_DATETIME`, `MAX_INJR_SVRTY_CL` (KABCO), `NON_MTRST_TYPE_CL` / harmful-event fields for ped/bike/wildlife |
+| Key fields | `LAT`/`LON`, `CRASH_DATETIME` (local wall → UTC), `MAX_INJR_SVRTY_CL` (KABCO), `NON_MTRST_TYPE_CL` / harmful-event fields for ped/bike; wildlife from `FIRST_HRMF_EVENT_DESCR` only |
 | License / disclaimer | MassDOT accuracy/liability disclaimer; 23 U.S.C. § 409 discovery protection cited on the hub. |
 | Caveat | MassDOT treats **2023 and later as open/provisional** years — subject to change, not complete for final analysis. The 2023 FeatureServer is published as `MASSDOT_ODP_OPEN_2023v` (not `_2023`). Native CRS is EPSG:26986; we request `outSR=4326` and also keep attribute `LAT`/`LON`. |
 
@@ -107,7 +108,7 @@ See `meta/validation_report.json` for severity/mode/wildlife breakdowns and time
 | Service | [CrashPQT / 0](https://services1.arcgis.com/NXmBVyW5TaiCXqFs/arcgis/rest/services/CrashPQT/FeatureServer/0) |
 | Tool | [VTrans Public Crash Data Query Tool](https://apps.vtrans.vermont.gov/CrashPublicQueryTool/) |
 | Years | 2010–present |
-| Key fields | `LATITUDE`/`LONGITUDE`, `ACCIDENTDATE`, `InjuryType` (PDO / Injury / Fatal only), `Involving` (ped/bike), `Animal` |
+| Key fields | `LATITUDE`/`LONGITUDE`, `ACCIDENTDATE` (local wall → UTC), `InjuryType` (PDO / Injury / Fatal only), `Involving` (ped/bike), `Animal` (wildlife = Deer/Wild/Moose only) |
 | License / disclaimer | 23 U.S.C. § 409 disclaimer on the tool; ArcGIS item `licenseInfo` is empty. |
 | Caveat | **Not full five-level KABCO** — “Injury” does not map to A/B/C (`severity_kabco` left null). |
 
@@ -120,7 +121,7 @@ See `meta/validation_report.json` for severity/mode/wildlife breakdowns and time
 | Years | 2021–2025 (no 2026 in layer) |
 | Key fields | Geometry + `Latitude`/`Longitude`, `CrashDate`/`CrashTime`, `Crash_Type` (KABCO letter), `Crash_Severity`, ped/bike flags |
 | License / disclaimer | Published by VHB for RIDOT; item says “intended for public use”; no named license on the item. |
-| Caveats | Attribute lat/lon are sometimes 0,0 while geometry is usable; after geometry fallback, **~1.95k points still fall outside a RI envelope** (`in_state_bbox=false`; ~6.7k if using attributes alone). **`CrashTime` formats are inconsistent.** Completeness for 2025 is uncertain vs press figures. No wildlife field → `wildlife=false`. |
+| Caveats | Attribute lat/lon are sometimes 0,0 while geometry is usable; after geometry fallback, **~1.95k points still fall outside a RI envelope** (`in_state_bbox=false`; ~6.7k if using attributes alone). **`CrashTime` formats are inconsistent.** Completeness for 2025 is uncertain vs press figures. **No animal/wildlife field → `wildlife` is null** (not false). |
 
 ### New Hampshire (NH) — gap
 
@@ -130,7 +131,7 @@ See `meta/validation_report.json` for severity/mode/wildlife breakdowns and time
 
 ## Shared caveats
 
-- **Timezones** are generally undocumented; timestamps are stored as UTC from ArcGIS epoch/date fields without local-offset correction.
+- **Timezones:** ME and CT ArcGIS epochs are already true UTC. MA, VT, and RI store America/New_York wall times that were previously labeled UTC; normalizers localize those wall times (DST ambiguous → earlier/DST occurrence; nonexistent → shift forward) then convert to UTC. Every state also has `crash_ts_local` in `America/New_York`.
 - **23 U.S.C. § 409** discovery protections are asserted by several DOT sources — fine for research/product safety context, not for litigation.
 - Row counts in `meta/validation_report.json` are checked against each service’s `returnCountOnly` at validation time (live services can grow after download).
-- **Wildlife share varies sharply by state** (ME ~19% deer/moose/animal; VT ~3% when `Animal` ≠ None/Other; CT/MA from harmful-event text; RI has no field).
+- **Wildlife** means wild animals from the first harmful event or crash type (ME crash type; MA `FIRST_HRMF_EVENT_DESCR` only; CT `FirstHarmfulEvent`; VT `Animal` ∈ Deer/Wild/Moose, excluding Domestic). RI has no animal field → `wildlife` is null.
