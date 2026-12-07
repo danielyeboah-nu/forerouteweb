@@ -7,9 +7,15 @@ Owner decision: keep Cloud Run hosting, with **separate staging services**. A pu
 | Staging | Push to `main` (path-filtered) or `workflow_dispatch` on **Deploy staging to Cloud Run** | `forerouteweb-staging`, `forerouteweb-model-staging` | Build + push, then deploy by digest |
 | Production | `workflow_dispatch` on **Promote production (Cloud Run)** only | `forerouteweb`, `forerouteweb-model` (existing) | **No rebuild** — deploy already-staged digests |
 
-`ios/**`-only changes do not trigger the staging deploy workflow (path filter). CI still reports the iOS lane as skipped/pending until a macOS runner exists (Q15).
+`ios/**`-only changes do not trigger the staging deploy workflow (path filter). CI runs Swift contract round-trip in Docker (`swift:5.10-jammy`); the xcodebuild job is intentionally skipped until a macOS runner is approved.
 
 Both workflows run the image-content check so `ml/data/new_england` stays out of images.
+
+## Difficulty mock env flag
+
+Staging web sets `DIFFICULTY_MOCK_ENABLED=true` so `POST /api/difficulty` and `/difficulty-mock` are available for QA.
+
+Production promote **must not** set `DIFFICULTY_MOCK_ENABLED` (or must set it to anything other than `true`). When the flag is off, the mock API returns 404 and the mock page calls `notFound()`.
 
 ## GitHub Environment settings (owner)
 
@@ -56,4 +62,4 @@ OPENWEATHER_API_KEY=<api-key>
 1. After a green staging deploy, open the workflow run summary and copy the **web** and **model** digest URIs (`…@sha256:…`).
 2. Actions → **Promote production (Cloud Run)** → Run workflow.
 3. Paste both digests, set `confirm` to `promote`, and wait for the `production` environment approval.
-4. The job deploys those digests to `forerouteweb` and `forerouteweb-model` without rebuilding.
+4. After auth, the job verifies those digests match the images currently deployed on `forerouteweb-staging` and `forerouteweb-model-staging`, then deploys them to production without rebuilding.

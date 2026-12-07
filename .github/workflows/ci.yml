@@ -30,6 +30,7 @@ jobs:
             web:
               - 'web/**'
               - 'contracts/difficulty/generated/typescript/**'
+              - 'contracts/difficulty/schema/**'
             ml:
               - 'ml/**'
             contracts:
@@ -116,6 +117,30 @@ jobs:
       - run: npm run check:examples
       - run: npm run check:drift
 
+  mock-difficulty:
+    name: Mock difficulty contract check
+    needs: changes
+    if: needs.changes.outputs.web == 'true' || needs.changes.outputs.contracts == 'true' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            contracts/difficulty/package-lock.json
+      - name: Install web deps
+        working-directory: web
+        run: npm ci
+      - name: Install contract deps
+        working-directory: contracts/difficulty
+        run: npm ci
+      - name: Run mock fixture + schema probes
+        working-directory: contracts/difficulty
+        run: npm run check:mock
+
   image-content:
     name: Image content check
     needs: changes
@@ -136,21 +161,28 @@ jobs:
       - name: Fail on web UI → ml/ imports or ios scoring copy
         run: ./scripts/check-boundaries.sh
 
-  ios:
-    name: iOS lane
+  ios-swift-roundtrip:
+    name: Swift contract round-trip (Docker)
     needs: changes
-    if: always() && (needs.changes.outputs.ios == 'true' || needs.changes.outputs.contracts == 'true' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main'))
+    if: needs.changes.outputs.ios == 'true' || needs.changes.outputs.contracts == 'true' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Package boundaries present
         run: ls -la ios/Packages/DifficultyAPI ios/Packages/DifficultyUI
-      - name: Set up Swift (Linux round-trip; xcodebuild waits on Q15 macOS runner)
-        uses: swift-actions/setup-swift@v2
-        with:
-          swift-version: "5.10"
       - name: Swift Codable wire round-trip
-        working-directory: contracts/difficulty/swift-roundtrip
-        run: swift run
-      - name: macOS xcodebuild still pending (Q15)
-        run: echo "::notice title=iOS CI::xcodebuild skipped until a macOS runner is approved (Q15)."
+        run: |
+          docker run --rm \
+            -v "$PWD:/src" \
+            -w /src/contracts/difficulty/swift-roundtrip \
+            swift:5.10-jammy \
+            swift run
+
+  ios-xcodebuild:
+    name: iOS xcodebuild (skipped — awaiting macOS runner)
+    if: false
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: xcodebuild placeholder
+        run: echo "macOS runner not approved yet"

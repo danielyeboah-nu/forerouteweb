@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# RM-4: fail on web UI → ml/ imports and on a second scoring copy under ios/.
+# Fail on web UI → ml/ imports and on a second scoring copy under ios/.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

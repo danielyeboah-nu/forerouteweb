@@ -24,6 +24,8 @@ env:
   # Existing production service names (unchanged).
   PRODUCTION_SERVICE_NAME: forerouteweb
   PRODUCTION_MODEL_SERVICE_NAME: forerouteweb-model
+  STAGING_SERVICE_NAME: forerouteweb-staging
+  STAGING_MODEL_SERVICE_NAME: forerouteweb-model-staging
 
 jobs:
   guard:
@@ -31,20 +33,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Require confirm=promote
+        env:
+          CONFIRM: ${{ inputs.confirm }}
         run: |
-          if [[ "${{ inputs.confirm }}" != "promote" ]]; then
+          if [[ "$CONFIRM" != "promote" ]]; then
             echo "Refusing production promote: set confirm input to exactly 'promote'" >&2
             exit 1
           fi
       - name: Require digest URIs (no rebuild tags-only)
+        env:
+          WEB_IMAGE_DIGEST: ${{ inputs.web_image_digest }}
+          MODEL_IMAGE_DIGEST: ${{ inputs.model_image_digest }}
         run: |
-          web="${{ inputs.web_image_digest }}"
-          model="${{ inputs.model_image_digest }}"
-          if [[ "$web" != *"@sha256:"* ]] || [[ "$model" != *"@sha256:"* ]]; then
+          if [[ "$WEB_IMAGE_DIGEST" != *"@sha256:"* ]] || [[ "$MODEL_IMAGE_DIGEST" != *"@sha256:"* ]]; then
             echo "Both image inputs must be digest URIs containing @sha256: (promote staged digests, do not rebuild)." >&2
             exit 1
           fi
-          if [[ "$web" == *"/forerouteweb-model@"* ]]; then
+          if [[ "$WEB_IMAGE_DIGEST" == *"/forerouteweb-model@"* ]]; then
             echo "web_image_digest looks like the model image; check inputs." >&2
             exit 1
           fi
@@ -83,6 +88,36 @@ jobs:
       - name: Set up Google Cloud SDK
         uses: google-github-actions/setup-gcloud@v3
 
+      - name: Verify digests match current staging services
+        env:
+          WEB_IMAGE_DIGEST: ${{ inputs.web_image_digest }}
+          MODEL_IMAGE_DIGEST: ${{ inputs.model_image_digest }}
+          REGION: ${{ env.REGION }}
+          STAGING_SERVICE_NAME: ${{ env.STAGING_SERVICE_NAME }}
+          STAGING_MODEL_SERVICE_NAME: ${{ env.STAGING_MODEL_SERVICE_NAME }}
+        run: |
+          set -euo pipefail
+          staging_web="$(gcloud run services describe "${STAGING_SERVICE_NAME}" \
+            --region="${REGION}" \
+            --format='value(spec.template.spec.containers[0].image)')"
+          staging_model="$(gcloud run services describe "${STAGING_MODEL_SERVICE_NAME}" \
+            --region="${REGION}" \
+            --format='value(spec.template.spec.containers[0].image)')"
+
+          echo "Staging web image:   ${staging_web}"
+          echo "Promote web image:   ${WEB_IMAGE_DIGEST}"
+          echo "Staging model image: ${staging_model}"
+          echo "Promote model image: ${MODEL_IMAGE_DIGEST}"
+
+          if [[ "${staging_web}" != "${WEB_IMAGE_DIGEST}" ]]; then
+            echo "web_image_digest does not match current ${STAGING_SERVICE_NAME} image." >&2
+            exit 1
+          fi
+          if [[ "${staging_model}" != "${MODEL_IMAGE_DIGEST}" ]]; then
+            echo "model_image_digest does not match current ${STAGING_MODEL_SERVICE_NAME} image." >&2
+            exit 1
+          fi
+
       - name: Deploy model service to Cloud Run (production)
         id: deploy-model
         uses: google-github-actions/deploy-cloudrun@v3
@@ -105,12 +140,15 @@ jobs:
             MLFLOW_SERVE_URL=${{ steps.deploy-model.outputs.url }}/invocations
 
       - name: Production promote summary
+        env:
+          WEB_IMAGE_DIGEST: ${{ inputs.web_image_digest }}
+          MODEL_IMAGE_DIGEST: ${{ inputs.model_image_digest }}
         run: |
           {
             echo "## Production promote"
             echo ""
-            echo "- web image digest: \`${{ inputs.web_image_digest }}\`"
-            echo "- model image digest: \`${{ inputs.model_image_digest }}\`"
+            echo "- web image digest: \`${WEB_IMAGE_DIGEST}\`"
+            echo "- model image digest: \`${MODEL_IMAGE_DIGEST}\`"
             echo "- production web service: \`${{ env.PRODUCTION_SERVICE_NAME }}\`"
             echo "- production model service: \`${{ env.PRODUCTION_MODEL_SERVICE_NAME }}\`"
           } >> "${GITHUB_STEP_SUMMARY}"

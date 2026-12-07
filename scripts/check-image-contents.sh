@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# RM-3: build a context-mirror image and fail if any new_england path is present.
+# Build a context-mirror image and fail if any new_england path is present.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

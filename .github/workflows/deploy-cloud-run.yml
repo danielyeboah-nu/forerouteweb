@@ -6,7 +6,7 @@ on:
   push:
     branches:
       - main
-    # RM-7: an ios/-only change must not rebuild or redeploy services.
+    # An ios/-only change must not rebuild or redeploy services.
     paths:
       - "web/**"
       - "ml/**"
@@ -165,6 +165,7 @@ jobs:
             NEXT_PUBLIC_MAPBOX_TOKEN=${{ secrets.NEXT_PUBLIC_MAPBOX_TOKEN }}
             OPENWEATHER_API_KEY=${{ secrets.OPENWEATHER_API_KEY }}
             MLFLOW_SERVE_URL=${{ steps.deploy-model.outputs.url }}/invocations
+            DIFFICULTY_MOCK_ENABLED=true
 
       - name: Write staging image digests summary
         run: |

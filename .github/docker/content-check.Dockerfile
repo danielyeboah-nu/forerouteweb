@@ -1,5 +1,5 @@
 # Lightweight image that mirrors the COPY surfaces of Dockerfile and Dockerfile.model
-# so CI can assert ml/data/new_england never enters either image context (RM-3).
+# so CI can assert ml/data/new_england never enters either image context.
 FROM busybox:1.36
 
 WORKDIR /check
