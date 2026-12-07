@@ -12,7 +12,7 @@
     "departure_time": {
       "type": "string",
       "format": "date-time",
-      "description": "Required trip departure time, ISO 8601 with offset (e.g. 2026-12-18T10:00:00-05:00)."
+      "description": "Required trip departure time, ISO 8601 with offset (e.g. 2026-12-18T10:00:00-05:00). hour_of_day, day_of_week and month are derived from departure_time (or segment eta) converted to America/New_York local time, regardless of the offset sent."
     },
     "source": {
       "$ref": "#/definitions/RouteSource",
@@ -98,7 +98,7 @@
         "eta": {
           "type": "string",
           "format": "date-time",
-          "description": "Optional per-segment ETA, ISO 8601 with offset"
+          "description": "Optional per-segment ETA, ISO 8601 with offset. When present, hour_of_day / day_of_week / month for that segment are derived from this instant in America/New_York local time, regardless of the offset sent."
         },
         "weather": { "$ref": "#/definitions/ClientWeather" },
         "road_type": { "$ref": "#/definitions/RoadType" }

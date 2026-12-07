@@ -18,6 +18,7 @@ CI fails if the schema changes without regenerating types (drift check).
 
 ### Request
 - `departure_time` (ISO 8601 **with offset**) is **required**. Time basis is departure + optional per-segment `eta`. There is **no "now" mode**.
+- `hour_of_day`, `day_of_week` and `month` are derived from `departure_time` (or segment `eta`) converted to **America/New_York** local time, regardless of the offset sent.
 - `segments[]`: WGS84 `polyline`, or `start`/`end` plus optional `midpoint`.
 - Optional per-segment `eta` (ISO 8601 with offset).
 - Optional per-segment client `weather` in ML §3 units (°C, mm/h liquid equivalent, km/h wind, km visibility, % humidity, `precipitation_type` including `freezingRain`).
@@ -29,10 +30,12 @@ CI fails if the schema changes without regenerating types (drift check).
 - `reason`: `ok` | `out_of_coverage` | `model_unavailable`. **`stars` is null exactly when `reason != ok`.**
 - `probability`: route-level number in `[0, 1]` (debug); may be null when the model did not run.
 - `coverage_fraction`: **required on every response** (including `model_unavailable` and `out_of_coverage`).
-- **Coverage rule (owner):** a route is rated only when `coverage_fraction >= 0.8`; otherwise `stars: null`, `reason: out_of_coverage`. Threshold constant: `0.8`.
+- **Coverage rule (owner):** a route is rated only when `coverage_fraction >= 0.8`; otherwise `stars: null`, `reason: out_of_coverage`. When `reason=out_of_coverage`, `coverage_fraction` must be **&lt; 0.8**.
 - `thresholds_version`: star-threshold artifact version; **also serves as the mapping version** (no separate `mapping_version` field).
 - `model_version`.
 - **No per-segment stars.**
+- Generated Swift types are **Codable** with snake_case `CodingKeys` and schema-matching enum raw values (see `./generate.sh`).
+
 
 ### Errors
 Invalid geometry or malformed requests are **HTTP 4xx** with the `DifficultyError` schema (`invalid_request` | `invalid_geometry` | `unknown_fixture_id`). They are **not** `reason` codes.
