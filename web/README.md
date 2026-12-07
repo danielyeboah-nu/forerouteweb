@@ -21,8 +21,8 @@ The MLflow model server must already be running (`cd ../ml && make serve`). If `
 ## Routes
 
 - `POST /api/routes` — body `{ from, to }` (city names or `fromLngLat`/`toLngLat`). Returns ranked-by-risk alternatives with per-segment weather, rule-based risk score, and (when MLflow is reachable) ML hazard probability.
-- `POST /api/difficulty` — **mock** difficulty API (RM-6). Deterministic per `fixture_id`. See `docs/difficulty-mock-fixtures.md`. Does not change `/api/routes` behavior.
-- `/difficulty-mock` — small QA page that fetches the `stars-3.5` and `out-of-coverage` fixtures.
+- `POST /api/difficulty` — **mock** difficulty API (requires `DIFFICULTY_MOCK_ENABLED=true`). Deterministic per `fixture_id`. See `docs/difficulty-mock-fixtures.md`. Does not change `/api/routes` behavior.
+- `/difficulty-mock` — small QA page for mock fixtures (same env flag).
 
 ## Module boundaries
 

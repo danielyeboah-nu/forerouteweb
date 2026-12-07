@@ -1,9 +1,9 @@
-# Mock `POST /api/difficulty` fixtures (RM-6)
+# Mock `POST /api/difficulty` fixtures
 
-Run the Next.js app locally, then call the mock:
+The mock is gated by **`DIFFICULTY_MOCK_ENABLED=true`**. When the flag is off (production default), `POST /api/difficulty` returns 404 and `/difficulty-mock` is not found. Staging Cloud Run sets the flag to `true`.
 
 ```bash
-cd web && npm ci && npm run dev
+cd web && DIFFICULTY_MOCK_ENABLED=true npm ci && DIFFICULTY_MOCK_ENABLED=true npm run dev
 # http://localhost:3000
 
 curl -s -X POST http://localhost:3000/api/difficulty \
@@ -15,7 +15,7 @@ curl -s -X POST http://localhost:3000/api/difficulty \
   }'
 ```
 
-Malformed requests (missing `departure_time`, empty/invalid geometry) return **4xx** with the error schema — not a `reason` code.
+Requests are validated with `request.schema.json` (ajv). Malformed requests (`now` / `tomorrow`, timestamps without offset, `source: google`, unknown fields, string polylines, empty start/end) return **4xx** with the `DifficultyError` schema — not a `reason` code.
 
 | fixture_id | Response |
 |---|---|
@@ -25,10 +25,12 @@ Malformed requests (missing `departure_time`, empty/invalid geometry) return **4
 | `out-of-coverage` | `{ stars: null, reason: "out_of_coverage", coverage_fraction: 0.12, … }` |
 | `model-unavailable` | `{ stars: null, reason: "model_unavailable", coverage_fraction: 1, … }` |
 | `slow` | mid rating after ~2.5s delay |
-| `error` | HTTP 503 |
+| `error` | HTTP 503 `{ error: "model_error", message: … }` |
 
 Coverage threshold (owner): **0.8** of route length must be in coverage to rate.
 
 `thresholds_version` is currently `stars-v1-provisional` (also the mapping version). `model_version` is `mock-1`.
 
-**Mac reachability (open decision):** run `npm run dev` on the Mac and use `http://localhost:3000`, or tunnel a Linux/dev host. No hosted mock URL is linked in this PR.
+Contract CI also runs `npm run check:mock` under `contracts/difficulty` (starts Next with the flag, hits fixtures, checks determinism, probes bad requests).
+
+**Mac reachability (open decision):** run `npm run dev` on the Mac with the flag set and use `http://localhost:3000`, or tunnel a Linux/dev host. No hosted mock URL is linked in this PR.

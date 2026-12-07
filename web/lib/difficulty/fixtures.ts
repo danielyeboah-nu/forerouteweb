@@ -1,7 +1,8 @@
-import type { DifficultyResult, DifficultyStars } from "./index";
-import { COVERAGE_THRESHOLD, MODEL_VERSION, THRESHOLDS_VERSION } from "./index";
+import type { DifficultyResponse, DifficultyStars } from "./contract";
+import { COVERAGE_THRESHOLD } from "./contract";
+import { MODEL_VERSION, THRESHOLDS_VERSION } from "./index";
 
-/** Documented mock fixture ids for QA / iOS (RM-6). */
+/** Documented mock fixture ids for QA / iOS. */
 export const FIXTURE_IDS = [
   "stars-1",
   "stars-1.5",
@@ -22,7 +23,9 @@ export const FIXTURE_IDS = [
 
 export type FixtureId = (typeof FIXTURE_IDS)[number];
 
-function ok(stars: DifficultyStars, probability: number, coverage = 1.0): DifficultyResult {
+type ResponseFixtureId = Exclude<FixtureId, "slow" | "error">;
+
+function ok(stars: DifficultyStars, probability: number, coverage = 1.0): DifficultyResponse {
   return {
     stars,
     reason: "ok",
@@ -37,7 +40,7 @@ function unavailable(
   reason: "out_of_coverage" | "model_unavailable",
   coverage: number,
   probability: number | null = null
-): DifficultyResult {
+): DifficultyResponse {
   return {
     stars: null,
     reason,
@@ -48,7 +51,7 @@ function unavailable(
   };
 }
 
-const FIXTURES: Record<Exclude<FixtureId, "slow" | "error">, DifficultyResult> = {
+const RESPONSE_FIXTURES: Record<ResponseFixtureId, DifficultyResponse> = {
   "stars-1": ok(1, 0.05),
   "stars-1.5": ok(1.5, 0.1),
   "stars-2": ok(2, 0.15),
@@ -60,7 +63,6 @@ const FIXTURES: Record<Exclude<FixtureId, "slow" | "error">, DifficultyResult> =
   "stars-5": ok(5, 0.65),
   "out-of-coverage": unavailable("out_of_coverage", 0.12),
   "model-unavailable": unavailable("model_unavailable", 1.0),
-  // Coverage boundary fixtures (owner decision: threshold = 0.8).
   "coverage-0.80": ok(3, 0.25, COVERAGE_THRESHOLD),
   "coverage-0.79": unavailable("out_of_coverage", 0.79),
 };
@@ -69,19 +71,15 @@ export function isFixtureId(value: string): value is FixtureId {
   return (FIXTURE_IDS as readonly string[]).includes(value);
 }
 
-export function resolveFixture(id: FixtureId): DifficultyResult {
-  if (id === "slow") {
-    return ok(3, 0.25);
-  }
-  if (id === "error") {
-    throw new Error("fixture:error");
-  }
-  return FIXTURES[id];
+export function resolveFixture(id: ResponseFixtureId): DifficultyResponse {
+  return RESPONSE_FIXTURES[id];
 }
 
 /** Default when no fixture_id is sent — stable so local demos still work. */
-export function defaultMockResult(): DifficultyResult {
+export function defaultMockResult(): DifficultyResponse {
   return ok(3, 0.25);
 }
 
-export { FIXTURES };
+export function isResponseFixtureId(value: string): value is ResponseFixtureId {
+  return value !== "slow" && value !== "error" && isFixtureId(value);
+}
