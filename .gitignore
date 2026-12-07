@@ -7,6 +7,7 @@ web/.env*.local
 web/next-env.d.ts
 contracts/difficulty/node_modules/
 contracts/difficulty/.drift-tmp-*/
+contracts/difficulty/swift-roundtrip/.build/
 
 # Python / MLflow
 ml/__pycache__/

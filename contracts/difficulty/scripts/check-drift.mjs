@@ -55,26 +55,52 @@ try {
   }
   const tmpTs = path.join(tmp, "difficulty.ts");
   const tmpSwift = path.join(tmp, "Difficulty.swift");
-  const common = [
-    "--src-lang",
-    "schema",
-    "--just-types",
-    "--top-level",
-    "DifficultyRequest",
-    ...schemas,
-  ];
-  execFileSync(quicktypeBin, ["--lang", "typescript", "--out", tmpTs, ...common], {
-    stdio: "pipe",
-  });
   execFileSync(
     quicktypeBin,
-    ["--lang", "swift", "--struct-or-class", "struct", "--out", tmpSwift, ...common],
+    [
+      "--src-lang",
+      "schema",
+      "--lang",
+      "typescript",
+      "--just-types",
+      "--top-level",
+      "DifficultyRequest",
+      "--out",
+      tmpTs,
+      ...schemas,
+    ],
+    { stdio: "pipe" }
+  );
+  execFileSync(
+    quicktypeBin,
+    [
+      "--src-lang",
+      "schema",
+      "--lang",
+      "swift",
+      "--struct-or-class",
+      "struct",
+      "--coding-keys",
+      "--top-level",
+      "DifficultyRequest",
+      "--out",
+      tmpSwift,
+      ...schemas,
+    ],
+    { stdio: "pipe" }
+  );
+  execFileSync(
+    "python3",
+    [path.join(root, "scripts", "rename-swift-error-enum.py"), tmpSwift],
     { stdio: "pipe" }
   );
 
+  const roundtripSwift = path.join(root, "swift-roundtrip", "Sources", "Difficulty.swift");
   if (
     fs.readFileSync(tsPath, "utf8") !== fs.readFileSync(tmpTs, "utf8") ||
-    fs.readFileSync(swiftPath, "utf8") !== fs.readFileSync(tmpSwift, "utf8")
+    fs.readFileSync(swiftPath, "utf8") !== fs.readFileSync(tmpSwift, "utf8") ||
+    !fs.existsSync(roundtripSwift) ||
+    fs.readFileSync(roundtripSwift, "utf8") !== fs.readFileSync(swiftPath, "utf8")
   ) {
     console.error("Generated types are out of date relative to the schema.");
     console.error("Run ./contracts/difficulty/generate.sh and commit the result.");

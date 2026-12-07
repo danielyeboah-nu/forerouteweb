@@ -4,6 +4,8 @@
 export interface DifficultyRequest {
     /**
      * Required trip departure time, ISO 8601 with offset (e.g. 2026-12-18T10:00:00-05:00).
+     * hour_of_day, day_of_week and month are derived from departure_time (or segment eta)
+     * converted to America/New_York local time, regardless of the offset sent.
      */
     departure_time: Date;
     destination?:   LngLat;
@@ -35,7 +37,9 @@ export interface Segment {
     distance_m?: number;
     end?:        LngLat;
     /**
-     * Optional per-segment ETA, ISO 8601 with offset
+     * Optional per-segment ETA, ISO 8601 with offset. When present, hour_of_day / day_of_week /
+     * month for that segment are derived from this instant in America/New_York local time,
+     * regardless of the offset sent.
      */
     eta?: Date;
     /**
@@ -119,7 +123,7 @@ export interface DifficultyResponse {
     /**
      * Fraction of route length in coverage. Must be >= 0.8 when reason=ok.
      *
-     * Required even when out of coverage. Values below 0.8 fail the coverage rule.
+     * Required. Must be < 0.8 when reason=out_of_coverage (coverage rule threshold is 0.8).
      *
      * Required even when the model is unavailable
      */

@@ -45,6 +45,8 @@ jobs:
               - 'ml/data/boston_crash_density.json'
             ios:
               - 'ios/**'
+              - 'contracts/difficulty/generated/swift/**'
+              - 'contracts/difficulty/swift-roundtrip/**'
             boundaries:
               - 'web/components/**'
               - 'web/app/**'
@@ -137,14 +139,18 @@ jobs:
   ios:
     name: iOS lane
     needs: changes
-    if: always() && (needs.changes.outputs.ios == 'true' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main'))
+    if: always() && (needs.changes.outputs.ios == 'true' || needs.changes.outputs.contracts == 'true' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Pending until macOS runner is approved (Q15)
-        run: |
-          echo "::notice title=iOS CI::No macOS runner yet (open question Q15). Lane reported as skipped/pending."
-          echo "ios/ package boundaries present:"
-          ls -la ios/Packages/DifficultyAPI ios/Packages/DifficultyUI
-          # Explicit skip — do not fail PRs until a macOS runner exists.
-          echo "Skipping xcodebuild."
+      - name: Package boundaries present
+        run: ls -la ios/Packages/DifficultyAPI ios/Packages/DifficultyUI
+      - name: Set up Swift (Linux round-trip; xcodebuild waits on Q15 macOS runner)
+        uses: swift-actions/setup-swift@v2
+        with:
+          swift-version: "5.10"
+      - name: Swift Codable wire round-trip
+        working-directory: contracts/difficulty/swift-roundtrip
+        run: swift run
+      - name: macOS xcodebuild still pending (Q15)
+        run: echo "::notice title=iOS CI::xcodebuild skipped until a macOS runner is approved (Q15)."
