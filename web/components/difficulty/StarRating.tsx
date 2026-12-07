@@ -1,27 +1,41 @@
-import type { DifficultyReason } from "@/lib/difficulty";
+import type { DifficultyDisplayState } from "@/lib/difficulty";
 
 interface StarRatingProps {
-  stars: number | null;
-  reason: DifficultyReason;
+  state: DifficultyDisplayState;
   className?: string;
 }
 
-/**
- * Single reusable difficulty display for list + detail.
- * Renders whole-route stars or "Not enough data" — no scoring logic here.
- */
-export function StarRating({ stars, reason, className }: StarRatingProps) {
-  if (reason !== "ok" || stars === null) {
+const HINT_COPY = {
+  outsideCoverage: "Outside our coverage area",
+  tryAgain: "Try again later",
+} as const;
+
+/** Renders difficulty display state only — no scoring, no server reason. */
+export function StarRating({ state, className }: StarRatingProps) {
+  if (state.kind === "loading") {
     return (
-      <span className={className} data-difficulty-reason={reason}>
-        Not enough data
+      <span className={className} data-difficulty-state="loading">
+        Loading…
+      </span>
+    );
+  }
+
+  if (state.kind === "notEnoughData") {
+    return (
+      <span className={className} data-difficulty-state="not-enough-data" data-difficulty-hint={state.hint}>
+        Not enough data — {HINT_COPY[state.hint]}
       </span>
     );
   }
 
   return (
-    <span className={className} data-difficulty-stars={stars} aria-label={`${stars} of 5 difficulty`}>
-      {stars} / 5
+    <span
+      className={className}
+      data-difficulty-state="rated"
+      data-difficulty-stars={state.stars}
+      aria-label={`Difficulty ${state.stars} out of 5`}
+    >
+      {state.stars} / 5
     </span>
   );
 }

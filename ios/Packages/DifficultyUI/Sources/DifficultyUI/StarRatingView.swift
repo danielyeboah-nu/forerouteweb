@@ -1,24 +1,38 @@
 import DifficultyAPI
 import SwiftUI
 
-/// Single reusable difficulty view for list + detail.
-/// Renders API `stars` / `reason` only — no scoring.
+/// Renders difficulty display state only — no scoring, no server reason.
 public struct StarRatingView: View {
-    public var stars: Double?
-    public var reason: Reason
+    public var state: DifficultyDisplayState
 
-    public init(stars: Double?, reason: Reason) {
-        self.stars = stars
-        self.reason = reason
+    public init(state: DifficultyDisplayState) {
+        self.state = state
     }
 
     public var body: some View {
-        Group {
-            if reason == .ok, let stars {
-                Text(String(format: "%.1f / 5", stars))
-            } else {
-                Text("Not enough data")
-            }
+        switch state {
+        case .loading:
+            Text("Loading…")
+        case let .notEnoughData(hint):
+            Text("Not enough data — \(hintCopy(hint))")
+        case let .rated(stars):
+            Text(String(format: "%.1f / 5", stars))
+                .accessibilityLabel("Difficulty \(formatStars(stars)) out of 5")
         }
+    }
+
+    private func hintCopy(_ hint: NotEnoughDataHint) -> String {
+        switch hint {
+        case .outsideCoverage:
+            return "Outside our coverage area"
+        case .tryAgain:
+            return "Try again later"
+        }
+    }
+
+    private func formatStars(_ stars: Double) -> String {
+        stars.truncatingRemainder(dividingBy: 1) == 0
+            ? String(format: "%.0f", stars)
+            : String(format: "%.1f", stars)
     }
 }

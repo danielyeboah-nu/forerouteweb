@@ -13,5 +13,13 @@ export {
   type DifficultyStars,
 } from "./contract";
 
+export {
+  DifficultyContractError,
+  mapDifficultyToDisplayState,
+  type DifficultyDisplayState,
+  type DifficultyTransportFailure,
+  type NotEnoughDataHint,
+} from "./displayState";
+
 export const THRESHOLDS_VERSION = "stars-v1-provisional";
 export const MODEL_VERSION = "mock-1";

@@ -27,7 +27,7 @@ The MLflow model server must already be running (`cd ../ml && make serve`). If `
 ## Module boundaries
 
 - `lib/difficulty/` — only runtime scoring / star-mapping module (skeleton in this merge).
-- `components/difficulty/` — reusable `StarRating` UI (renders `stars` / `reason` only).
+- `components/difficulty/` — reusable `StarRating` UI (renders `DifficultyDisplayState` only).
 - Do not import `ml/` from UI components.
 
 ## File map

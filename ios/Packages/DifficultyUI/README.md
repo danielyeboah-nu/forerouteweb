@@ -2,4 +2,4 @@
 
 **Boundary:** one reusable SwiftUI star-rating component for route list and detail.
 
-Displays `stars` and `reason` from the difficulty API. Must not import ML code or compute ratings locally.
+Displays `DifficultyDisplayState` from DifficultyAPI (`rated` / `notEnoughData` / `loading`). Must not import ML code or compute ratings locally.
