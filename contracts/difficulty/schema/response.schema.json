@@ -1,0 +1,39 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://foreroute.app/contracts/difficulty/v1/response",
+  "title": "DifficultyResponse",
+  "oneOf": [
+    { "$ref": "#/definitions/DifficultyResponseOk" },
+    { "$ref": "#/definitions/DifficultyResponseUnavailable" }
+  ],
+  "definitions": {
+    "Stars": {
+      "description": "Whole-route difficulty in 0.5 steps from 1 to 5",
+      "type": "number",
+      "enum": [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5]
+    },
+    "DifficultyResponseOk": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["stars", "reason", "mapping_version"],
+      "properties": {
+        "stars": { "$ref": "#/definitions/Stars" },
+        "reason": { "const": "ok" },
+        "mapping_version": { "type": "string", "minLength": 1 }
+      }
+    },
+    "DifficultyResponseUnavailable": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["stars", "reason", "mapping_version"],
+      "properties": {
+        "stars": { "type": "null" },
+        "reason": {
+          "type": "string",
+          "enum": ["out_of_coverage", "model_unavailable"]
+        },
+        "mapping_version": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

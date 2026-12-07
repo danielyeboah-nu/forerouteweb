@@ -17,8 +17,11 @@ Web version of [ForeRoute](https://github.com/) — weather-aware safe driving r
                            └──────────────────────┘
 ```
 
-- **`web/`** — Next.js 15 (App Router, TS, Tailwind). UI + `/api/routes` orchestrator that calls Mapbox, OpenWeather, and the MLflow inference endpoint.
-- **`ml/`** — Python training pipeline. Trains a Decision Tree, Gradient Boosting, and MLP on the segment-level risk dataset, logs everything to MLflow, registers the best model as `ForeRoute-SegmentRisk`, and serves it.
+- **`web/`** — Next.js 15 (App Router, TS, Tailwind). UI + `/api/routes` orchestrator that calls Mapbox, OpenWeather, and the MLflow inference endpoint. Also hosts mock `POST /api/difficulty`.
+- **`ml/`** — Python training pipeline (no HTTP). New England crash Parquets under `ml/data/new_england` stay in the repo (Git LFS) and are excluded from Docker images.
+- **`contracts/difficulty/`** — JSON Schema + generated TypeScript/Swift types for the difficulty API.
+- **`ios/`** — package boundaries for `DifficultyAPI` / `DifficultyUI` (app import waits for private repo).
+- **`docs/`** — cross-module docs (including mock fixture ids).
 
 ## Quick start
 

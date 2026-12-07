@@ -1,0 +1,19 @@
+{
+  "source": "mapkit",
+  "segments": [
+    {
+      "start": {
+        "lng": -71.0589,
+        "lat": 42.3601
+      },
+      "end": {
+        "lng": -71.04,
+        "lat": 42.37
+      },
+      "distance_m": 2200.5,
+      "eta": "2026-12-18T15:10:00Z",
+      "source": "mapkit",
+      "road_type": "highway"
+    }
+  ]
+}

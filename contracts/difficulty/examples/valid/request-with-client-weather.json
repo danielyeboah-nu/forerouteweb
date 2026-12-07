@@ -1,0 +1,28 @@
+{
+  "segments": [
+    {
+      "polyline": [
+        [
+          -72.68,
+          41.76
+        ],
+        [
+          -72.67,
+          41.77
+        ]
+      ],
+      "distance_m": 1100,
+      "departure": "2026-12-18T08:00:00Z",
+      "weather": {
+        "temperature": -2.0,
+        "precipitation_type": "snow",
+        "precipitation_intensity": 0.4,
+        "wind_speed": 5.0,
+        "visibility": 2000,
+        "humidity": 80,
+        "dew_point": -4.0
+      },
+      "road_type": "residential"
+    }
+  ]
+}
