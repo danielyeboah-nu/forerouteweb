@@ -4,12 +4,15 @@ import { useCallback, useState } from "react";
 import { StarRating } from "@/components/difficulty/StarRating";
 import type { DifficultyReason } from "@/lib/difficulty";
 
-const DEMO_FIXTURES = ["stars-3.5", "out-of-coverage"] as const;
+const DEMO_FIXTURES = ["stars-3.5", "out-of-coverage", "coverage-0.80", "coverage-0.79"] as const;
 
 interface DifficultyPayload {
   stars: number | null;
   reason: DifficultyReason;
-  mapping_version: string;
+  probability: number | null;
+  coverage_fraction: number;
+  thresholds_version: string;
+  model_version: string;
 }
 
 export default function DifficultyMockPage() {
@@ -27,6 +30,7 @@ export default function DifficultyMockPage() {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
+            departure_time: "2026-12-18T10:00:00-05:00",
             fixture_id: id,
             segments: [
               {
@@ -35,7 +39,6 @@ export default function DifficultyMockPage() {
                   [-71.05, 42.37],
                 ],
                 distance_m: 1500,
-                departure: "2026-12-18T15:00:00Z",
               },
             ],
           }),
@@ -54,7 +57,8 @@ export default function DifficultyMockPage() {
       <h1 className="text-2xl font-semibold tracking-tight">Difficulty mock fixtures</h1>
       <p className="mt-2 max-w-xl text-slate-400 text-sm">
         QA helper for RM-6. Calls <code className="text-slate-200">POST /api/difficulty</code> with
-        documented fixture ids. Does not change the live route product UI.
+        documented fixture ids (including the 0.80 / 0.79 coverage boundary). Does not change the
+        live route product UI.
       </p>
       <button
         type="button"
@@ -62,7 +66,7 @@ export default function DifficultyMockPage() {
         disabled={busy}
         className="mt-6 rounded bg-emerald-600 px-4 py-2 text-sm font-medium disabled:opacity-50"
       >
-        {busy ? "Loading…" : "Fetch stars-3.5 + out-of-coverage"}
+        {busy ? "Loading…" : "Fetch demo fixtures"}
       </button>
       <div className="mt-8 grid gap-4 md:grid-cols-2">
         {DEMO_FIXTURES.map((id) => {

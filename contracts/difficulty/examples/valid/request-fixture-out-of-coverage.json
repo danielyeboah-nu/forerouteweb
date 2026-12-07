@@ -1,5 +1,7 @@
 {
   "fixture_id": "out-of-coverage",
+  "departure_time": "2026-12-18T10:00:00-05:00",
+  "source": "mapkit",
   "segments": [
     {
       "polyline": [
@@ -12,9 +14,7 @@
           43.25
         ]
       ],
-      "distance_m": 9000,
-      "departure": "2026-12-18T12:00:00Z",
-      "source": "mapkit"
+      "distance_m": 9000
     }
   ]
 }

@@ -1,5 +1,8 @@
 {
   "stars": 5,
   "reason": "ok",
-  "mapping_version": "stars-v1-provisional"
+  "probability": 0.45,
+  "coverage_fraction": 1.0,
+  "thresholds_version": "stars-v1-provisional",
+  "model_version": "mock-1"
 }

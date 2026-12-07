@@ -2,13 +2,22 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://foreroute.app/contracts/difficulty/v1/request",
   "title": "DifficultyRequest",
+  "description": "Source-agnostic POST /api/difficulty request (v1), aligned with ML contract §3 / §10.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["segments"],
+  "required": ["segments", "departure_time"],
   "properties": {
     "origin": { "$ref": "#/definitions/LngLat" },
     "destination": { "$ref": "#/definitions/LngLat" },
-    "source": { "$ref": "#/definitions/RouteSource" },
+    "departure_time": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Required trip departure time, ISO 8601 with offset (e.g. 2026-12-18T10:00:00-05:00)."
+    },
+    "source": {
+      "$ref": "#/definitions/RouteSource",
+      "description": "Router metadata only (mapbox | mapkit). Not used for scoring."
+    },
     "fixture_id": {
       "type": "string",
       "description": "Mock/QA only: select a deterministic fixture response"
@@ -25,51 +34,48 @@
       "additionalProperties": false,
       "required": ["lng", "lat"],
       "properties": {
-        "lng": { "type": "number" },
-        "lat": { "type": "number" },
+        "lng": { "type": "number", "minimum": -180, "maximum": 180 },
+        "lat": { "type": "number", "minimum": -90, "maximum": 90 },
         "name": { "type": "string" }
       }
     },
-    "WeatherCondition": {
+    "ClientWeather": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "temperature",
-        "precipitation_type",
-        "precipitation_intensity",
-        "wind_speed",
-        "visibility",
-        "humidity",
-        "dew_point"
-      ],
+      "description": "Optional client weather in ML contract §3 units. Server fills or overrides missing fields.",
       "properties": {
-        "temperature": { "type": "number" },
+        "temperature": { "type": "number", "description": "°C" },
         "precipitation_type": {
           "type": "string",
-          "enum": ["none", "rain", "snow", "sleet", "freezing_rain"]
+          "enum": ["none", "rain", "snow", "sleet", "freezingRain"]
         },
-        "precipitation_intensity": { "type": "number" },
-        "wind_speed": { "type": "number" },
-        "visibility": { "type": "number" },
-        "humidity": { "type": "number" },
-        "dew_point": { "type": "number" }
+        "precipitation_intensity": {
+          "type": "number",
+          "minimum": 0,
+          "description": "mm/h liquid water equivalent, all types"
+        },
+        "wind_speed": { "type": "number", "minimum": 0, "description": "km/h" },
+        "visibility": { "type": "number", "minimum": 0, "description": "km; missing → 10 at serve time" },
+        "humidity": { "type": "number", "minimum": 0, "maximum": 100, "description": "percent 0-100" },
+        "dew_point": { "type": "number", "description": "°C" }
       }
     },
     "RoadType": {
       "type": "string",
-      "enum": ["highway", "arterial", "residential", "bridge", "tunnel", "mountain", "unknown"]
+      "enum": ["highway", "arterial", "residential", "bridge", "tunnel"],
+      "description": "Accepted on the wire but ignored in v1; server looks up road type (§3.3)."
     },
     "RouteSource": {
       "type": "string",
-      "enum": ["mapbox", "mapkit", "other"]
+      "enum": ["mapbox", "mapkit"]
     },
     "Segment": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["distance_m"],
       "properties": {
         "polyline": {
           "type": "array",
+          "description": "WGS84 positions as [lng, lat] pairs",
           "minItems": 2,
           "items": {
             "type": "array",
@@ -80,11 +86,21 @@
         },
         "start": { "$ref": "#/definitions/LngLat" },
         "end": { "$ref": "#/definitions/LngLat" },
-        "distance_m": { "type": "number", "exclusiveMinimum": 0 },
-        "departure": { "type": "string", "format": "date-time" },
-        "eta": { "type": "string", "format": "date-time" },
-        "source": { "$ref": "#/definitions/RouteSource" },
-        "weather": { "$ref": "#/definitions/WeatherCondition" },
+        "midpoint": {
+          "$ref": "#/definitions/LngLat",
+          "description": "Optional midpoint when using start/end geometry"
+        },
+        "distance_m": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Segment length in meters (client geometry). Server resamples to ~1000 m for features."
+        },
+        "eta": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional per-segment ETA, ISO 8601 with offset"
+        },
+        "weather": { "$ref": "#/definitions/ClientWeather" },
         "road_type": { "$ref": "#/definitions/RoadType" }
       },
       "allOf": [
@@ -92,12 +108,6 @@
           "anyOf": [
             { "required": ["polyline"] },
             { "required": ["start", "end"] }
-          ]
-        },
-        {
-          "anyOf": [
-            { "required": ["departure"] },
-            { "required": ["eta"] }
           ]
         }
       ]

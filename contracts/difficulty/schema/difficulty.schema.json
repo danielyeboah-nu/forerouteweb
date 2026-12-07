@@ -2,15 +2,12 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://foreroute.app/contracts/difficulty/v1",
   "title": "ForeRouteDifficultyV1",
-  "description": "Bundle of request + response schemas for POST /api/difficulty (v1).",
+  "description": "Bundle of request, response, and error schemas for POST /api/difficulty (v1).",
   "type": "object",
   "additionalProperties": false,
   "properties": {
     "request": { "$ref": "request.schema.json" },
-    "response": { "$ref": "response.schema.json" }
-  },
-  "definitions": {
-    "DifficultyRequest": { "$ref": "request.schema.json" },
-    "DifficultyResponse": { "$ref": "response.schema.json" }
+    "response": { "$ref": "response.schema.json" },
+    "error": { "$ref": "error.schema.json" }
   }
 }

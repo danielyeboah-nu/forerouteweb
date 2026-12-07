@@ -1,0 +1,7 @@
+{
+  "error": "invalid_geometry",
+  "message": "Segment geometry is empty or not WGS84",
+  "details": [
+    "segments[0]: polyline must have at least 2 positions"
+  ]
+}

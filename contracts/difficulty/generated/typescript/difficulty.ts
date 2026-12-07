@@ -1,14 +1,27 @@
+/**
+ * Source-agnostic POST /api/difficulty request (v1), aligned with ML contract §3 / §10.
+ */
 export interface DifficultyRequest {
-    destination?: LngLat;
+    /**
+     * Required trip departure time, ISO 8601 with offset (e.g. 2026-12-18T10:00:00-05:00).
+     */
+    departure_time: Date;
+    destination?:   LngLat;
     /**
      * Mock/QA only: select a deterministic fixture response
      */
     fixture_id?: string;
     origin?:     LngLat;
     segments:    Segment[];
-    source?:     RouteSource;
+    /**
+     * Router metadata only (mapbox | mapkit). Not used for scoring.
+     */
+    source?: RouteSource;
 }
 
+/**
+ * Optional midpoint when using start/end geometry
+ */
 export interface LngLat {
     lat:   number;
     lng:   number;
@@ -16,59 +29,134 @@ export interface LngLat {
 }
 
 export interface Segment {
-    departure?: Date;
-    distance_m: number;
-    end?:       LngLat;
-    eta?:       Date;
+    /**
+     * Segment length in meters (client geometry). Server resamples to ~1000 m for features.
+     */
+    distance_m?: number;
+    end?:        LngLat;
+    /**
+     * Optional per-segment ETA, ISO 8601 with offset
+     */
+    eta?: Date;
+    /**
+     * Optional midpoint when using start/end geometry
+     */
+    midpoint?: LngLat;
+    /**
+     * WGS84 positions as [lng, lat] pairs
+     */
     polyline?:  Array<number[]>;
     road_type?: RoadType;
-    source?:    RouteSource;
     start?:     LngLat;
-    weather?:   WeatherCondition;
+    weather?:   ClientWeather;
 }
 
+/**
+ * Accepted on the wire but ignored in v1; server looks up road type (§3.3).
+ */
 export enum RoadType {
     Arterial = "arterial",
     Bridge = "bridge",
     Highway = "highway",
-    Mountain = "mountain",
     Residential = "residential",
     Tunnel = "tunnel",
-    Unknown = "unknown",
 }
 
-export enum RouteSource {
-    Mapbox = "mapbox",
-    Mapkit = "mapkit",
-    Other = "other",
-}
-
-export interface WeatherCondition {
-    dew_point:               number;
-    humidity:                number;
-    precipitation_intensity: number;
-    precipitation_type:      PrecipitationType;
-    temperature:             number;
-    visibility:              number;
-    wind_speed:              number;
+/**
+ * Optional client weather in ML contract §3 units. Server fills or overrides missing fields.
+ */
+export interface ClientWeather {
+    /**
+     * °C
+     */
+    dew_point?: number;
+    /**
+     * percent 0-100
+     */
+    humidity?: number;
+    /**
+     * mm/h liquid water equivalent, all types
+     */
+    precipitation_intensity?: number;
+    precipitation_type?:      PrecipitationType;
+    /**
+     * °C
+     */
+    temperature?: number;
+    /**
+     * km; missing → 10 at serve time
+     */
+    visibility?: number;
+    /**
+     * km/h
+     */
+    wind_speed?: number;
 }
 
 export enum PrecipitationType {
-    FreezingRain = "freezing_rain",
+    FreezingRain = "freezingRain",
     None = "none",
     Rain = "rain",
     Sleet = "sleet",
     Snow = "snow",
 }
 
+/**
+ * Router metadata only (mapbox | mapkit). Not used for scoring.
+ */
+export enum RouteSource {
+    Mapbox = "mapbox",
+    Mapkit = "mapkit",
+}
+
+/**
+ * POST /api/difficulty success body (v1). stars is null exactly when reason != ok.
+ * coverage_fraction is always required. A route is rated only when coverage_fraction >= 0.8
+ * (owner decision); otherwise reason=out_of_coverage and stars=null. Mapping version is
+ * folded into thresholds_version. No per-segment stars.
+ */
 export interface DifficultyResponse {
-    mapping_version: string;
-    reason:          Reason;
-    stars:           number | null;
+    /**
+     * Fraction of route length in coverage. Must be >= 0.8 when reason=ok.
+     *
+     * Required even when out of coverage. Values below 0.8 fail the coverage rule.
+     *
+     * Required even when the model is unavailable
+     */
+    coverage_fraction: number;
+    model_version:     string;
+    /**
+     * Route-level model probability (debug)
+     *
+     * Null if the model did not run
+     */
+    probability: number | null;
+    reason:      Reason;
+    stars:       number | null;
+    /**
+     * Star-threshold artifact version. Also serves as the mapping version (no separate
+     * mapping_version field).
+     */
+    thresholds_version: string;
 }
 
 export enum Reason {
     ModelUnavailable = "model_unavailable",
     Ok = "ok",
     OutOfCoverage = "out_of_coverage",
+}
+
+/**
+ * 4xx body for invalid geometry or malformed requests. These are not reason codes.
+ */
+export interface DifficultyError {
+    details?: string[];
+    error:    Error;
+    message:  string;
+}
+
+export enum Error {
+    InvalidGeometry = "invalid_geometry",
+    InvalidRequest = "invalid_request",
+    UnknownFixtureID = "unknown_fixture_id",
 }

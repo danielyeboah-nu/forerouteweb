@@ -1,4 +1,5 @@
 {
+  "departure_time": "2026-12-18T10:00:00-05:00",
   "segments": [
     {
       "polyline": [
@@ -16,18 +17,7 @@
         ]
       ],
       "distance_m": 1800.0,
-      "departure": "2026-12-18T15:00:00Z",
-      "source": "mapbox",
-      "road_type": "arterial",
-      "weather": {
-        "temperature": -2.0,
-        "precipitation_type": "snow",
-        "precipitation_intensity": 0.4,
-        "wind_speed": 5.0,
-        "visibility": 2000,
-        "humidity": 80,
-        "dew_point": -4.0
-      }
+      "eta": "2026-12-18T10:05:00-05:00"
     },
     {
       "start": {
@@ -38,10 +28,12 @@
         "lng": -71.04,
         "lat": 42.37
       },
+      "midpoint": {
+        "lng": -71.05,
+        "lat": 42.365
+      },
       "distance_m": 2200.5,
-      "eta": "2026-12-18T15:10:00Z",
-      "source": "mapkit",
-      "road_type": "highway"
+      "eta": "2026-12-18T10:15:00-05:00"
     }
   ]
 }

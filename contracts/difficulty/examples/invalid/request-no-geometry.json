@@ -1,8 +1,8 @@
 {
+  "departure_time": "2026-12-18T10:00:00-05:00",
   "segments": [
     {
-      "distance_m": 1000,
-      "departure": "2026-12-18T15:00:00Z"
+      "distance_m": 1000
     }
   ]
 }

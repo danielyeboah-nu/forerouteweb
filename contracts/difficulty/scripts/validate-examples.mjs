@@ -18,16 +18,21 @@ const requestSchema = JSON.parse(
 const responseSchema = JSON.parse(
   fs.readFileSync(path.join(root, "schema", "response.schema.json"), "utf8")
 );
+const errorSchema = JSON.parse(
+  fs.readFileSync(path.join(root, "schema", "error.schema.json"), "utf8")
+);
 
 const ajv = new Ajv({ allErrors: true, strict: false });
 addFormats(ajv);
 
 const validateRequest = ajv.compile(requestSchema);
 const validateResponse = ajv.compile(responseSchema);
+const validateError = ajv.compile(errorSchema);
 
 function kindFor(filename) {
   if (filename.startsWith("request-")) return "request";
   if (filename.startsWith("response-")) return "response";
+  if (filename.startsWith("error-")) return "error";
   throw new Error(`Unrecognized example name: ${filename}`);
 }
 
@@ -35,7 +40,8 @@ function validateFile(filePath) {
   const name = path.basename(filePath);
   const payload = JSON.parse(fs.readFileSync(filePath, "utf8"));
   const kind = kindFor(name);
-  const validate = kind === "request" ? validateRequest : validateResponse;
+  const validate =
+    kind === "request" ? validateRequest : kind === "response" ? validateResponse : validateError;
   const ok = validate(payload);
   return { name, kind, ok, errors: validate.errors };
 }
@@ -82,10 +88,22 @@ const requiredInvalid = [
   "response-null-stars-reason-ok.json",
   "response-stars-with-non-ok-reason.json",
   "response-per-segment-stars.json",
+  "response-stars-with-coverage-below-threshold.json",
 ];
 for (const name of requiredInvalid) {
   if (!invalidFiles.includes(name)) {
     console.error(`Missing required invalid example: ${name}`);
+    failed += 1;
+  }
+}
+
+const requiredValid = [
+  "response-coverage-boundary-0-80.json",
+  "response-coverage-boundary-0-79.json",
+];
+for (const name of requiredValid) {
+  if (!validFiles.includes(name)) {
+    console.error(`Missing required valid boundary example: ${name}`);
     failed += 1;
   }
 }

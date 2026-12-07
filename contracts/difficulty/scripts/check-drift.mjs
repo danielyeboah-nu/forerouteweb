@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Fail when request/response schemas changed without regenerating types.
+ * Fail when request/response/error schemas changed without regenerating types.
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -11,8 +11,11 @@ import { createHash } from "node:crypto";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, "..");
 
-const reqSchema = path.join(root, "schema", "request.schema.json");
-const resSchema = path.join(root, "schema", "response.schema.json");
+const schemas = [
+  path.join(root, "schema", "request.schema.json"),
+  path.join(root, "schema", "response.schema.json"),
+  path.join(root, "schema", "error.schema.json"),
+];
 const digestPath = path.join(root, "generated", "schema.sha256");
 const tsPath = path.join(root, "generated", "typescript", "difficulty.ts");
 const swiftPath = path.join(root, "generated", "swift", "Difficulty.swift");
@@ -29,10 +32,9 @@ function sha256File(filePath) {
   return createHash("sha256").update(fs.readFileSync(filePath)).digest("hex");
 }
 
-const expected = [
-  `${sha256File(reqSchema)}  ${path.relative(root, reqSchema)}`,
-  `${sha256File(resSchema)}  ${path.relative(root, resSchema)}`,
-].join("\n");
+const expected = schemas
+  .map((p) => `${sha256File(p)}  ${path.relative(root, p)}`)
+  .join("\n");
 
 const recorded = fs.readFileSync(digestPath, "utf8").trim();
 if (recorded !== expected) {
@@ -59,8 +61,7 @@ try {
     "--just-types",
     "--top-level",
     "DifficultyRequest",
-    reqSchema,
-    resSchema,
+    ...schemas,
   ];
   execFileSync(quicktypeBin, ["--lang", "typescript", "--out", tmpTs, ...common], {
     stdio: "pipe",
