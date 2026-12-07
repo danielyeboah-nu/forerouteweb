@@ -138,6 +138,7 @@ jobs:
             NEXT_PUBLIC_MAPBOX_TOKEN=${{ secrets.NEXT_PUBLIC_MAPBOX_TOKEN }}
             OPENWEATHER_API_KEY=${{ secrets.OPENWEATHER_API_KEY }}
             MLFLOW_SERVE_URL=${{ steps.deploy-model.outputs.url }}/invocations
+            DIFFICULTY_MOCK_ENABLED=false
 
       - name: Production promote summary
         env:

@@ -51,6 +51,11 @@ export async function POST(req: Request) {
   const { fixture_id: fixtureId } = validatedRequest.value;
 
   try {
+    // CI-only: exercise the catch path with a schema-valid DifficultyErrorCode.
+    if (fixtureId === "force-throw") {
+      throw new Error("Forced mock failure");
+    }
+
     if (fixtureId && !isFixtureId(fixtureId)) {
       return NextResponse.json(
         {
@@ -85,7 +90,7 @@ export async function POST(req: Request) {
   } catch (err) {
     console.error("[difficulty mock]", err);
     return NextResponse.json(
-      { error: "internal", message: "Internal mock error" },
+      { error: "model_error", message: "Internal mock error" },
       { status: 500 }
     );
   }

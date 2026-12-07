@@ -15,7 +15,7 @@ Both workflows run the image-content check so `ml/data/new_england` stays out of
 
 Staging web sets `DIFFICULTY_MOCK_ENABLED=true` so `POST /api/difficulty` and `/difficulty-mock` are available for QA.
 
-Production promote **must not** set `DIFFICULTY_MOCK_ENABLED` (or must set it to anything other than `true`). When the flag is off, the mock API returns 404 and the mock page calls `notFound()`.
+Production promote sets `DIFFICULTY_MOCK_ENABLED=false` explicitly. When the flag is off, the mock API returns 404 and the mock page calls `notFound()`. `/difficulty-mock` is `force-dynamic` so a production image built without the flag still serves the page when staging enables it at runtime.
 
 ## GitHub Environment settings (owner)
 
