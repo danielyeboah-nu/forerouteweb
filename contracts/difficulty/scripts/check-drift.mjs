@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, "..");
+const repoRoot = path.resolve(root, "../..");
 
 const schemas = [
   path.join(root, "schema", "request.schema.json"),
@@ -19,13 +20,41 @@ const schemas = [
 const digestPath = path.join(root, "generated", "schema.sha256");
 const tsPath = path.join(root, "generated", "typescript", "difficulty.ts");
 const swiftPath = path.join(root, "generated", "swift", "Difficulty.swift");
+const roundtripSwift = path.join(root, "swift-roundtrip", "Sources", "Difficulty.swift");
+const iosSwift = path.join(
+  repoRoot,
+  "ios/Packages/DifficultyAPI/Sources/DifficultyAPI/Difficulty.swift"
+);
+const webGenerated = path.join(repoRoot, "web/lib/difficulty/generated.ts");
+const webSchemasDir = path.join(repoRoot, "web/lib/difficulty/schemas");
+const webSchemaCopies = [
+  path.join(webSchemasDir, "request.schema.json"),
+  path.join(webSchemasDir, "response.schema.json"),
+  path.join(webSchemasDir, "error.schema.json"),
+];
+const stampPath = path.join(root, "generated", ".generated-stamp");
 
-for (const p of [digestPath, tsPath, swiftPath]) {
+for (const p of [
+  digestPath,
+  tsPath,
+  swiftPath,
+  roundtripSwift,
+  iosSwift,
+  webGenerated,
+  stampPath,
+  ...webSchemaCopies,
+]) {
   if (!fs.existsSync(p)) {
-    console.error(`Missing generated artifact: ${path.relative(root, p)}`);
+    console.error(`Missing generated artifact: ${path.relative(repoRoot, p)}`);
     console.error("Run: ./contracts/difficulty/generate.sh");
     process.exit(1);
   }
+}
+
+const stamp = fs.readFileSync(stampPath, "utf8");
+if (/Regenerated:|T\d{2}:\d{2}:\d{2}Z/.test(stamp)) {
+  console.error(".generated-stamp must be byte-stable (no timestamp).");
+  process.exit(1);
 }
 
 function sha256File(filePath) {
@@ -63,6 +92,7 @@ try {
       "--lang",
       "typescript",
       "--just-types",
+      "--no-date-times",
       "--top-level",
       "DifficultyRequest",
       "--out",
@@ -81,6 +111,8 @@ try {
       "--struct-or-class",
       "struct",
       "--coding-keys",
+      "--access-level",
+      "public",
       "--top-level",
       "DifficultyRequest",
       "--out",
@@ -95,19 +127,35 @@ try {
     { stdio: "pipe" }
   );
 
-  const roundtripSwift = path.join(root, "swift-roundtrip", "Sources", "Difficulty.swift");
-  if (
-    fs.readFileSync(tsPath, "utf8") !== fs.readFileSync(tmpTs, "utf8") ||
-    fs.readFileSync(swiftPath, "utf8") !== fs.readFileSync(tmpSwift, "utf8") ||
-    !fs.existsSync(roundtripSwift) ||
-    fs.readFileSync(roundtripSwift, "utf8") !== fs.readFileSync(swiftPath, "utf8")
-  ) {
-    console.error("Generated types are out of date relative to the schema.");
-    console.error("Run ./contracts/difficulty/generate.sh and commit the result.");
-    process.exit(1);
+  const pairs = [
+    [tsPath, tmpTs],
+    [swiftPath, tmpSwift],
+    [roundtripSwift, tmpSwift],
+    [iosSwift, tmpSwift],
+    [webGenerated, tmpTs],
+  ];
+  for (const [committed, fresh] of pairs) {
+    if (fs.readFileSync(committed, "utf8") !== fs.readFileSync(fresh, "utf8")) {
+      console.error(`Generated types are out of date: ${path.relative(repoRoot, committed)}`);
+      console.error("Run ./contracts/difficulty/generate.sh and commit the result.");
+      process.exit(1);
+    }
+  }
+
+  const schemaPairs = [
+    [webSchemaCopies[0], schemas[0]],
+    [webSchemaCopies[1], schemas[1]],
+    [webSchemaCopies[2], schemas[2]],
+  ];
+  for (const [webCopy, source] of schemaPairs) {
+    if (fs.readFileSync(webCopy, "utf8") !== fs.readFileSync(source, "utf8")) {
+      console.error(`Web schema copy drift: ${path.relative(repoRoot, webCopy)}`);
+      console.error("Run ./contracts/difficulty/generate.sh and commit the result.");
+      process.exit(1);
+    }
   }
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 
-console.log("Contract drift check passed (schema digest + generated TS/Swift).");
+console.log("Contract drift check passed (schema digest + generated TS/Swift copies).");

@@ -9,30 +9,39 @@ import Foundation
 
 /// Source-agnostic POST /api/difficulty request (v1), aligned with ML contract §3 / §10.
 // MARK: - DifficultyRequest
-struct DifficultyRequest: Codable {
+public struct DifficultyRequest: Codable {
     /// Required trip departure time, ISO 8601 with offset (e.g. 2026-12-18T10:00:00-05:00).
     /// hour_of_day, day_of_week and month are derived from departure_time (or segment eta)
     /// converted to America/New_York local time, regardless of the offset sent.
-    let departureTime: Date
-    let destination: LngLat?
+    public let departureTime: Date
+    public let destination: LngLat?
     /// Mock/QA only: select a deterministic fixture response
-    let fixtureID: String?
-    let origin: LngLat?
-    let segments: [Segment]
+    public let fixtureID: String?
+    public let origin: LngLat?
+    public let segments: [Segment]
     /// Router metadata only (mapbox | mapkit). Not used for scoring.
-    let source: RouteSource?
+    public let source: RouteSource?
 
-    enum CodingKeys: String, CodingKey {
+    public enum CodingKeys: String, CodingKey {
         case departureTime = "departure_time"
         case destination
         case fixtureID = "fixture_id"
         case origin, segments, source
     }
+
+    public init(departureTime: Date, destination: LngLat?, fixtureID: String?, origin: LngLat?, segments: [Segment], source: RouteSource?) {
+        self.departureTime = departureTime
+        self.destination = destination
+        self.fixtureID = fixtureID
+        self.origin = origin
+        self.segments = segments
+        self.source = source
+    }
 }
 
 // MARK: DifficultyRequest convenience initializers and mutators
 
-extension DifficultyRequest {
+public extension DifficultyRequest {
     init(data: Data) throws {
         self = try newJSONDecoder().decode(DifficultyRequest.self, from: data)
     }
@@ -77,15 +86,21 @@ extension DifficultyRequest {
 
 /// Optional midpoint when using start/end geometry
 // MARK: - LngLat
-struct LngLat: Codable {
-    let lat: Double
-    let lng: Double
-    let name: String?
+public struct LngLat: Codable {
+    public let lat: Double
+    public let lng: Double
+    public let name: String?
+
+    public init(lat: Double, lng: Double, name: String?) {
+        self.lat = lat
+        self.lng = lng
+        self.name = name
+    }
 }
 
 // MARK: LngLat convenience initializers and mutators
 
-extension LngLat {
+public extension LngLat {
     init(data: Data) throws {
         self = try newJSONDecoder().decode(LngLat.self, from: data)
     }
@@ -123,33 +138,44 @@ extension LngLat {
 }
 
 // MARK: - Segment
-struct Segment: Codable {
+public struct Segment: Codable {
     /// Segment length in meters (client geometry). Server resamples to ~1000 m for features.
-    let distanceM: Double?
-    let end: LngLat?
+    public let distanceM: Double?
+    public let end: LngLat?
     /// Optional per-segment ETA, ISO 8601 with offset. When present, hour_of_day / day_of_week /
     /// month for that segment are derived from this instant in America/New_York local time,
     /// regardless of the offset sent.
-    let eta: Date?
+    public let eta: Date?
     /// Optional midpoint when using start/end geometry
-    let midpoint: LngLat?
+    public let midpoint: LngLat?
     /// WGS84 positions as [lng, lat] pairs
-    let polyline: [[Double]]?
-    let roadType: RoadType?
-    let start: LngLat?
-    let weather: ClientWeather?
+    public let polyline: [[Double]]?
+    public let roadType: RoadType?
+    public let start: LngLat?
+    public let weather: ClientWeather?
 
-    enum CodingKeys: String, CodingKey {
+    public enum CodingKeys: String, CodingKey {
         case distanceM = "distance_m"
         case end, eta, midpoint, polyline
         case roadType = "road_type"
         case start, weather
     }
+
+    public init(distanceM: Double?, end: LngLat?, eta: Date?, midpoint: LngLat?, polyline: [[Double]]?, roadType: RoadType?, start: LngLat?, weather: ClientWeather?) {
+        self.distanceM = distanceM
+        self.end = end
+        self.eta = eta
+        self.midpoint = midpoint
+        self.polyline = polyline
+        self.roadType = roadType
+        self.start = start
+        self.weather = weather
+    }
 }
 
 // MARK: Segment convenience initializers and mutators
 
-extension Segment {
+public extension Segment {
     init(data: Data) throws {
         self = try newJSONDecoder().decode(Segment.self, from: data)
     }
@@ -197,7 +223,7 @@ extension Segment {
 }
 
 /// Accepted on the wire but ignored in v1; server looks up road type (§3.3).
-enum RoadType: String, Codable {
+public enum RoadType: String, Codable {
     case arterial = "arterial"
     case bridge = "bridge"
     case highway = "highway"
@@ -207,22 +233,22 @@ enum RoadType: String, Codable {
 
 /// Optional client weather in ML contract §3 units. Server fills or overrides missing fields.
 // MARK: - ClientWeather
-struct ClientWeather: Codable {
+public struct ClientWeather: Codable {
     /// °C
-    let dewPoint: Double?
+    public let dewPoint: Double?
     /// percent 0-100
-    let humidity: Double?
+    public let humidity: Double?
     /// mm/h liquid water equivalent, all types
-    let precipitationIntensity: Double?
-    let precipitationType: PrecipitationType?
+    public let precipitationIntensity: Double?
+    public let precipitationType: PrecipitationType?
     /// °C
-    let temperature: Double?
+    public let temperature: Double?
     /// km; missing → 10 at serve time
-    let visibility: Double?
+    public let visibility: Double?
     /// km/h
-    let windSpeed: Double?
+    public let windSpeed: Double?
 
-    enum CodingKeys: String, CodingKey {
+    public enum CodingKeys: String, CodingKey {
         case dewPoint = "dew_point"
         case humidity
         case precipitationIntensity = "precipitation_intensity"
@@ -230,11 +256,21 @@ struct ClientWeather: Codable {
         case temperature, visibility
         case windSpeed = "wind_speed"
     }
+
+    public init(dewPoint: Double?, humidity: Double?, precipitationIntensity: Double?, precipitationType: PrecipitationType?, temperature: Double?, visibility: Double?, windSpeed: Double?) {
+        self.dewPoint = dewPoint
+        self.humidity = humidity
+        self.precipitationIntensity = precipitationIntensity
+        self.precipitationType = precipitationType
+        self.temperature = temperature
+        self.visibility = visibility
+        self.windSpeed = windSpeed
+    }
 }
 
 // MARK: ClientWeather convenience initializers and mutators
 
-extension ClientWeather {
+public extension ClientWeather {
     init(data: Data) throws {
         self = try newJSONDecoder().decode(ClientWeather.self, from: data)
     }
@@ -279,7 +315,7 @@ extension ClientWeather {
     }
 }
 
-enum PrecipitationType: String, Codable {
+public enum PrecipitationType: String, Codable {
     case freezingRain = "freezingRain"
     case none = "none"
     case rain = "rain"
@@ -288,7 +324,7 @@ enum PrecipitationType: String, Codable {
 }
 
 /// Router metadata only (mapbox | mapkit). Not used for scoring.
-enum RouteSource: String, Codable {
+public enum RouteSource: String, Codable {
     case mapbox = "mapbox"
     case mapkit = "mapkit"
 }
@@ -298,35 +334,44 @@ enum RouteSource: String, Codable {
 /// (owner decision); otherwise reason=out_of_coverage and stars=null. Mapping version is
 /// folded into thresholds_version. No per-segment stars.
 // MARK: - DifficultyResponse
-struct DifficultyResponse: Codable {
+public struct DifficultyResponse: Codable {
     /// Fraction of route length in coverage. Must be >= 0.8 when reason=ok.
     ///
     /// Required. Must be < 0.8 when reason=out_of_coverage (coverage rule threshold is 0.8).
     ///
     /// Required even when the model is unavailable
-    let coverageFraction: Double
-    let modelVersion: String
+    public let coverageFraction: Double
+    public let modelVersion: String
     /// Route-level model probability (debug)
     ///
     /// Null if the model did not run
-    let probability: Double?
-    let reason: Reason
-    let stars: Double?
+    public let probability: Double?
+    public let reason: Reason
+    public let stars: Double?
     /// Star-threshold artifact version. Also serves as the mapping version (no separate
     /// mapping_version field).
-    let thresholdsVersion: String
+    public let thresholdsVersion: String
 
-    enum CodingKeys: String, CodingKey {
+    public enum CodingKeys: String, CodingKey {
         case coverageFraction = "coverage_fraction"
         case modelVersion = "model_version"
         case probability, reason, stars
         case thresholdsVersion = "thresholds_version"
     }
+
+    public init(coverageFraction: Double, modelVersion: String, probability: Double?, reason: Reason, stars: Double?, thresholdsVersion: String) {
+        self.coverageFraction = coverageFraction
+        self.modelVersion = modelVersion
+        self.probability = probability
+        self.reason = reason
+        self.stars = stars
+        self.thresholdsVersion = thresholdsVersion
+    }
 }
 
 // MARK: DifficultyResponse convenience initializers and mutators
 
-extension DifficultyResponse {
+public extension DifficultyResponse {
     init(data: Data) throws {
         self = try newJSONDecoder().decode(DifficultyResponse.self, from: data)
     }
@@ -369,23 +414,30 @@ extension DifficultyResponse {
     }
 }
 
-enum Reason: String, Codable {
+public enum Reason: String, Codable {
     case modelUnavailable = "model_unavailable"
     case ok = "ok"
     case outOfCoverage = "out_of_coverage"
 }
 
-/// 4xx body for invalid geometry or malformed requests. These are not reason codes.
+/// Error body for invalid geometry, malformed requests, unknown fixtures, or mock model
+/// failures. These are not reason codes.
 // MARK: - DifficultyError
-struct DifficultyError: Codable {
-    let details: [String]?
-    let error: DifficultyErrorCode
-    let message: String
+public struct DifficultyError: Codable {
+    public let details: [String]?
+    public let error: DifficultyErrorCode
+    public let message: String
+
+    public init(details: [String]?, error: DifficultyErrorCode, message: String) {
+        self.details = details
+        self.error = error
+        self.message = message
+    }
 }
 
 // MARK: DifficultyError convenience initializers and mutators
 
-extension DifficultyError {
+public extension DifficultyError {
     init(data: Data) throws {
         self = try newJSONDecoder().decode(DifficultyError.self, from: data)
     }
@@ -422,9 +474,10 @@ extension DifficultyError {
     }
 }
 
-enum DifficultyErrorCode: String, Codable {
+public enum DifficultyErrorCode: String, Codable {
     case invalidGeometry = "invalid_geometry"
     case invalidRequest = "invalid_request"
+    case modelError = "model_error"
     case unknownFixtureID = "unknown_fixture_id"
 }
 

@@ -1,0 +1,26 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://foreroute.app/contracts/difficulty/v1/error",
+  "title": "DifficultyError",
+  "description": "Error body for invalid geometry, malformed requests, unknown fixtures, or mock model failures. These are not reason codes.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["error", "message"],
+  "properties": {
+    "error": {
+      "title": "DifficultyErrorCode",
+      "type": "string",
+      "enum": [
+        "invalid_request",
+        "invalid_geometry",
+        "unknown_fixture_id",
+        "model_error"
+      ]
+    },
+    "message": { "type": "string", "minLength": 1 },
+    "details": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  }
+}

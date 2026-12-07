@@ -1,7 +1,7 @@
 import Foundation
 
 /// Client boundary for `POST /api/difficulty`.
-/// Uses generated contract types from `contracts/difficulty/generated/swift` (copied or linked by the app target).
+/// Uses generated `Difficulty.swift` in this package (from `contracts/difficulty/generate.sh`).
 /// No on-device scoring — stars and reason come from the hosted API only.
 public struct DifficultyAPIClient: Sendable {
     public var baseURL: URL

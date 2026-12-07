@@ -7,7 +7,7 @@ export interface DifficultyRequest {
      * hour_of_day, day_of_week and month are derived from departure_time (or segment eta)
      * converted to America/New_York local time, regardless of the offset sent.
      */
-    departure_time: Date;
+    departure_time: string;
     destination?:   LngLat;
     /**
      * Mock/QA only: select a deterministic fixture response
@@ -41,7 +41,7 @@ export interface Segment {
      * month for that segment are derived from this instant in America/New_York local time,
      * regardless of the offset sent.
      */
-    eta?: Date;
+    eta?: string;
     /**
      * Optional midpoint when using start/end geometry
      */
@@ -151,16 +151,18 @@ export enum Reason {
 }
 
 /**
- * 4xx body for invalid geometry or malformed requests. These are not reason codes.
+ * Error body for invalid geometry, malformed requests, unknown fixtures, or mock model
+ * failures. These are not reason codes.
  */
 export interface DifficultyError {
     details?: string[];
-    error:    Error;
+    error:    DifficultyErrorCode;
     message:  string;
 }
 
-export enum Error {
+export enum DifficultyErrorCode {
     InvalidGeometry = "invalid_geometry",
     InvalidRequest = "invalid_request",
+    ModelError = "model_error",
     UnknownFixtureID = "unknown_fixture_id",
 }

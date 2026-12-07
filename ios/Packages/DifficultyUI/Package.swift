@@ -7,9 +7,13 @@ let package = Package(
     products: [
         .library(name: "DifficultyUI", targets: ["DifficultyUI"]),
     ],
+    dependencies: [
+        .package(path: "../DifficultyAPI"),
+    ],
     targets: [
         .target(
             name: "DifficultyUI",
+            dependencies: ["DifficultyAPI"],
             path: "Sources/DifficultyUI"
         ),
     ]

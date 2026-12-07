@@ -34,11 +34,12 @@ CI fails if the schema changes without regenerating types (drift check).
 - `thresholds_version`: star-threshold artifact version; **also serves as the mapping version** (no separate `mapping_version` field).
 - `model_version`.
 - **No per-segment stars.**
-- Generated Swift types are **Codable** with snake_case `CodingKeys` and schema-matching enum raw values (see `./generate.sh`).
+- Generated Swift types are **public Codable** structs with snake_case `CodingKeys` and schema-matching enum raw values (see `./generate.sh`). Copies land in `swift-roundtrip/Sources/` and `ios/Packages/DifficultyAPI/Sources/DifficultyAPI/`.
+- Generated TypeScript keeps ISO datetimes as `string` (`--no-date-times`) and is copied to `web/lib/difficulty/generated.ts` for Next.
 
 
 ### Errors
-Invalid geometry or malformed requests are **HTTP 4xx** with the `DifficultyError` schema (`invalid_request` | `invalid_geometry` | `unknown_fixture_id`). They are **not** `reason` codes.
+Invalid geometry or malformed requests are **HTTP 4xx** with the `DifficultyError` schema (`invalid_request` | `invalid_geometry` | `unknown_fixture_id`). The mock may also return `model_error` (e.g. fixture `error` → 503). These codes are **not** response `reason` values.
 
 ## Known train/serve skew (fixed in a follow-up)
 
