@@ -21,6 +21,8 @@ MODE_PED = "pedestrian"
 MODE_BIKE = "cyclist"
 MODE_MV = "vehicle"
 
+LOCAL_TZ = "America/New_York"
+
 NORMALIZED_COLS = [
     "source",
     "state",
@@ -28,6 +30,7 @@ NORMALIZED_COLS = [
     "lat",
     "lon",
     "crash_ts",
+    "crash_ts_local",
     "severity_kabco",
     "mode",
     "wildlife",
@@ -52,6 +55,38 @@ def _to_ts(series: pd.Series) -> pd.Series:
     if num.notna().any() and num.dropna().median() > 1e9:
         return pd.to_datetime(num, unit="s", utc=True, errors="coerce")
     return pd.to_datetime(series, utc=True, errors="coerce")
+
+
+def _ensure_utc(series: pd.Series) -> pd.Series:
+    if series.empty:
+        return pd.Series(dtype="datetime64[ns, UTC]")
+    if getattr(series.dtype, "tz", None) is not None:
+        return series.dt.tz_convert("UTC")
+    return pd.to_datetime(series, utc=True, errors="coerce")
+
+
+def _local_wall_as_utc_to_true_utc(series: pd.Series) -> pd.Series:
+    """Convert America/New_York wall times that were incorrectly labeled UTC.
+
+    Ambiguous DST times use the earlier (DST) occurrence; nonexistent spring-
+    forward times shift forward by one hour.
+    """
+    labeled_utc = _ensure_utc(series)
+    wall = labeled_utc.dt.tz_localize(None)
+    local = wall.dt.tz_localize(
+        LOCAL_TZ,
+        ambiguous=True,
+        nonexistent="shift_forward",
+    )
+    return local.dt.tz_convert("UTC")
+
+
+def _to_local(utc_ts: pd.Series) -> pd.Series:
+    return _ensure_utc(utc_ts).dt.tz_convert(LOCAL_TZ)
+
+
+def _wildlife_bool(mask: pd.Series) -> pd.Series:
+    return mask.fillna(False).astype("boolean")
 
 
 def _yn_mask(series: pd.Series) -> pd.Series:
@@ -164,6 +199,8 @@ def _frame(
     mode: pd.Series,
     wildlife: pd.Series,
 ) -> pd.DataFrame:
+    crash_ts_utc = _ensure_utc(crash_ts)
+    wild = wildlife if str(wildlife.dtype) == "boolean" else wildlife.astype("boolean")
     return pd.DataFrame(
         {
             "source": source,
@@ -171,10 +208,11 @@ def _frame(
             "crash_id": crash_id.astype(str),
             "lat": lat,
             "lon": lon,
-            "crash_ts": crash_ts,
+            "crash_ts": crash_ts_utc,
+            "crash_ts_local": _to_local(crash_ts_utc),
             "severity_kabco": severity,
             "mode": mode,
-            "wildlife": wildlife.fillna(False).astype(bool),
+            "wildlife": wild,
             "in_state_bbox": _in_bbox(state, lat, lon),
         },
         columns=NORMALIZED_COLS,
@@ -191,9 +229,11 @@ def normalize_me(df: pd.DataFrame) -> pd.DataFrame:
     ped = _yn_mask(_series_or_empty(df, "PED_YN"))
     bike = _yn_mask(_series_or_empty(df, "BICYCLE_YN"))
     severity = _kabco_from_series(_series_or_empty(df, "INJURY_LEVEL"))
-    wildlife = _contains(
-        _series_or_empty(df, "TYPE_OF_CRASH_DESCR"),
-        ("deer", "moose", "animal", "bear", "turkey", "wildlife"),
+    wildlife = _wildlife_bool(
+        _contains(
+            _series_or_empty(df, "TYPE_OF_CRASH_DESCR"),
+            ("deer", "moose", "animal", "bear", "turkey", "wildlife"),
+        )
     )
     cid = _series_or_empty(df, "CRASH_ID").fillna(_series_or_empty(df, "OBJECTID"))
     ts = _to_ts(_series_or_empty(df, "ACCIDENT_DATE_TIME"))
@@ -220,8 +260,9 @@ def normalize_ma(df: pd.DataFrame) -> pd.DataFrame:
         _series_or_empty(df, "_geom_y"),
         _series_or_empty(df, "_geom_x"),
     )
+    first = _series_or_empty(df, "FIRST_HRMF_EVENT_DESCR").fillna("").astype(str)
     harm = (
-        _series_or_empty(df, "FIRST_HRMF_EVENT_DESCR").fillna("").astype(str)
+        first
         + " "
         + _series_or_empty(df, "MOST_HRMFL_EVT_CL").fillna("").astype(str)
         + " "
@@ -231,7 +272,8 @@ def normalize_ma(df: pd.DataFrame) -> pd.DataFrame:
     bike = _contains(harm, ("cyclist", "bicycle", "pedalcycle", "pedal cyclist"))
     severity = _kabco_from_series(_series_or_empty(df, "MAX_INJR_SVRTY_CL"))
     severity = severity.fillna(_kabco_from_series(_series_or_empty(df, "CRASH_SEVERITY_DESCR")))
-    wildlife = _contains(harm, ("animal", "deer", "moose"))
+    # First harmful event only — exclude secondary animal strikes in MOST_HRMFL_EVT_CL.
+    wildlife = _wildlife_bool(_contains(first, ("animal", "deer", "moose")))
     cid = _series_or_empty(df, "CRASH_NUMB").fillna(_series_or_empty(df, "OBJECTID"))
     return _frame(
         "MassDOT_IMPACT_police",
@@ -239,7 +281,7 @@ def normalize_ma(df: pd.DataFrame) -> pd.DataFrame:
         cid,
         lat,
         lon,
-        _to_ts(_series_or_empty(df, "CRASH_DATETIME")),
+        _local_wall_as_utc_to_true_utc(_to_ts(_series_or_empty(df, "CRASH_DATETIME"))),
         severity,
         _most_vulnerable(ped, bike),
         wildlife,
@@ -259,7 +301,7 @@ def normalize_ct(df: pd.DataFrame) -> pd.DataFrame:
     bike = _contains(fhe, ("pedalcycle", "pedalcyclist", "bicycle", "cyclist"))
     severity = _kabco_from_series(_series_or_empty(df, "MostSevereInjury"))
     severity = severity.fillna(_kabco_from_series(_series_or_empty(df, "CrashSeverity")))
-    wildlife = _contains(fhe, ("animal", "deer", "moose"))
+    wildlife = _wildlife_bool(_contains(fhe, ("animal", "deer", "moose")))
     cid = _series_or_empty(df, "CrashID").fillna(_series_or_empty(df, "OBJECTID"))
     return _frame(
         "CTDOT_UConn_police",
@@ -289,7 +331,9 @@ def normalize_vt(df: pd.DataFrame) -> pd.DataFrame:
     severity = severity.mask(injury.str.casefold().eq("fatal"), "K")
     severity = severity.mask(injury.str.casefold().str.contains("property"), "O")
     animal = _series_or_empty(df, "Animal").fillna("").astype(str).str.strip()
-    wildlife = ~animal.str.casefold().isin({"", "none/other", "none", "other", "nan"})
+    animal_cf = animal.str.casefold()
+    # Wild animals only — Deer/Wild/Moose; exclude Domestic and None/Other.
+    wildlife = _wildlife_bool(animal_cf.isin({"deer", "wild", "moose"}))
     cid = _series_or_empty(df, "REPORTNUMBER").fillna(_series_or_empty(df, "OBJECTID"))
     return _frame(
         "VTrans_police",
@@ -297,7 +341,7 @@ def normalize_vt(df: pd.DataFrame) -> pd.DataFrame:
         cid,
         lat,
         lon,
-        _to_ts(_series_or_empty(df, "ACCIDENTDATE")),
+        _local_wall_as_utc_to_true_utc(_to_ts(_series_or_empty(df, "ACCIDENTDATE"))),
         severity,
         _most_vulnerable(ped, bike),
         wildlife,
@@ -305,13 +349,15 @@ def normalize_vt(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def _parse_ri_crash_ts(df: pd.DataFrame) -> pd.Series:
-    """RI CrashTime is messy: HHMMSS digits and H:MM AM/PM. Parse explicitly.
+    """RI CrashTime is messy: HHMMSS digits and H:MM AM/PM. Parse as local wall time.
 
     Bulk pd.to_datetime on mixed formats drops AM/PM, so we never rely on it here.
+    Returns true UTC after localizing America/New_York wall times.
     """
     date_v = _series_or_empty(df, "CrashDate").fillna("").astype(str).str.strip()
     time_v = _series_or_empty(df, "CrashTime").fillna("").astype(str).str.strip()
-    date_ts = pd.to_datetime(date_v, errors="coerce", utc=True)
+    # Parse date as naive calendar day (source CrashDate is local civil date).
+    date_ts = pd.to_datetime(date_v, errors="coerce")
 
     digits = time_v.str.replace(r"\D", "", regex=True)
     dlen = digits.str.len()
@@ -363,20 +409,29 @@ def _parse_ri_crash_ts(df: pd.DataFrame) -> pd.Series:
         & mm.between(0, 59)
         & ss.fillna(0).between(0, 59)
     )
-    parsed = pd.Series(pd.NaT, index=df.index, dtype="datetime64[ns, UTC]")
+    wall = pd.Series(pd.NaT, index=df.index, dtype="datetime64[ns]")
     if valid.any():
         delta = (
             pd.to_timedelta(hh.fillna(0).astype(int), unit="h")
             + pd.to_timedelta(mm.fillna(0).astype(int), unit="m")
             + pd.to_timedelta(ss.fillna(0).astype(int), unit="s")
         )
-        parsed = parsed.mask(valid, date_ts.dt.normalize() + delta)
+        wall = wall.mask(valid, date_ts.dt.normalize() + delta)
 
-    date_only = parsed.isna() & date_ts.notna()
-    parsed = parsed.mask(date_only, date_ts)
-    if parsed.isna().any():
-        parsed = parsed.fillna(_to_ts(_series_or_empty(df, "ReportDate")))
-    return parsed
+    date_only = wall.isna() & date_ts.notna()
+    wall = wall.mask(date_only, date_ts.dt.normalize())
+    if wall.isna().any():
+        report = _to_ts(_series_or_empty(df, "ReportDate"))
+        # ReportDate from ArcGIS is epoch-based; treat its wall components as local too.
+        report_wall = _ensure_utc(report).dt.tz_localize(None)
+        wall = wall.fillna(report_wall)
+
+    local = wall.dt.tz_localize(
+        LOCAL_TZ,
+        ambiguous=True,
+        nonexistent="shift_forward",
+    )
+    return local.dt.tz_convert("UTC")
 
 
 def normalize_ri(df: pd.DataFrame) -> pd.DataFrame:
@@ -395,6 +450,8 @@ def normalize_ri(df: pd.DataFrame) -> pd.DataFrame:
         .fillna(_series_or_empty(df, "CrashReportId"))
         .fillna(_series_or_empty(df, "OBJECTID"))
     )
+    # RI has no animal / wildlife field — leave null rather than inventing false.
+    wildlife = pd.Series(pd.NA, index=df.index, dtype="boolean")
     return _frame(
         "RIDOT_VHB_police",
         "RI",
@@ -404,7 +461,7 @@ def normalize_ri(df: pd.DataFrame) -> pd.DataFrame:
         _parse_ri_crash_ts(df),
         severity,
         _most_vulnerable(ped, bike),
-        pd.Series(False, index=df.index),
+        wildlife,
     )
 
 

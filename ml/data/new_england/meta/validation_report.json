@@ -36,9 +36,13 @@
       "cyclist": 2076
     },
     "wildlife_true": 70075,
+    "wildlife_null": 0,
     "crash_ts_null": 0,
+    "crash_ts_local_null": 0,
     "ts_min": "2016-01-01 05:11:00+00:00",
-    "ts_max": "2026-11-20 11:10:00+00:00"
+    "ts_max": "2026-11-20 11:10:00+00:00",
+    "ts_local_min": "2016-01-01 00:11:00-05:00",
+    "ts_local_max": "2026-11-20 06:10:00-05:00"
   },
   "MA": {
     "state": "MA",
@@ -97,10 +101,14 @@
       "pedestrian": 13219,
       "cyclist": 8559
     },
-    "wildlife_true": 24470,
+    "wildlife_true": 24192,
+    "wildlife_null": 0,
     "crash_ts_null": 273,
-    "ts_min": "2021-01-01 00:05:00+00:00",
-    "ts_max": "2026-11-27 12:25:00+00:00"
+    "crash_ts_local_null": 273,
+    "ts_min": "2021-01-01 05:05:00+00:00",
+    "ts_max": "2026-11-27 17:25:00+00:00",
+    "ts_local_min": "2021-01-01 00:05:00-05:00",
+    "ts_local_max": "2026-11-27 12:25:00-05:00"
   },
   "CT": {
     "state": "CT",
@@ -139,9 +147,13 @@
       "cyclist": 4553
     },
     "wildlife_true": 14661,
+    "wildlife_null": 0,
     "crash_ts_null": 0,
+    "crash_ts_local_null": 0,
     "ts_min": "2015-01-01 05:03:00+00:00",
-    "ts_max": "2026-11-27 03:13:00+00:00"
+    "ts_max": "2026-11-27 03:13:00+00:00",
+    "ts_local_min": "2015-01-01 00:03:00-05:00",
+    "ts_local_max": "2026-11-26 22:13:00-05:00"
   },
   "VT": {
     "state": "VT",
@@ -177,10 +189,14 @@
       "pedestrian": 2089,
       "cyclist": 1346
     },
-    "wildlife_true": 4659,
+    "wildlife_true": 4388,
+    "wildlife_null": 0,
     "crash_ts_null": 123,
-    "ts_min": "2010-01-01 00:00:00+00:00",
-    "ts_max": "2026-11-27 12:24:00+00:00"
+    "crash_ts_local_null": 123,
+    "ts_min": "2010-01-01 05:00:00+00:00",
+    "ts_max": "2026-11-27 17:24:00+00:00",
+    "ts_local_min": "2010-01-01 00:00:00-05:00",
+    "ts_local_max": "2026-11-27 12:24:00-05:00"
   },
   "RI": {
     "state": "RI",
@@ -219,8 +235,12 @@
       "cyclist": 1064
     },
     "wildlife_true": 0,
+    "wildlife_null": 148459,
     "crash_ts_null": 0,
-    "ts_min": "2021-01-01 00:13:00+00:00",
-    "ts_max": "2025-12-31 23:18:00+00:00"
+    "crash_ts_local_null": 0,
+    "ts_min": "2021-01-01 05:13:00+00:00",
+    "ts_max": "2026-01-01 04:18:00+00:00",
+    "ts_local_min": "2021-01-01 00:13:00-05:00",
+    "ts_local_max": "2025-12-31 23:18:00-05:00"
   }
 }
