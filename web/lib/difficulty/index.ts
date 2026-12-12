@@ -1,0 +1,25 @@
+/**
+ * Runtime scoring / star-mapping entry (skeleton).
+ * Live feature assembly + model call land later; until then POST /api/difficulty
+ * serves deterministic fixtures only.
+ */
+
+export {
+  COVERAGE_THRESHOLD,
+  type DifficultyError,
+  type DifficultyReason,
+  type DifficultyRequest,
+  type DifficultyResponse,
+  type DifficultyStars,
+} from "./contract";
+
+export {
+  DifficultyContractError,
+  mapDifficultyToDisplayState,
+  type DifficultyDisplayState,
+  type DifficultyTransportFailure,
+  type NotEnoughDataHint,
+} from "./displayState";
+
+export const THRESHOLDS_VERSION = "stars-v1-provisional";
+export const MODEL_VERSION = "mock-1";

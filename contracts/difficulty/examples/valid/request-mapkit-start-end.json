@@ -1,0 +1,23 @@
+{
+  "departure_time": "2026-12-18T10:00:00-05:00",
+  "source": "mapkit",
+  "segments": [
+    {
+      "start": {
+        "lng": -71.0589,
+        "lat": 42.3601
+      },
+      "end": {
+        "lng": -71.04,
+        "lat": 42.37
+      },
+      "midpoint": {
+        "lng": -71.05,
+        "lat": 42.365
+      },
+      "distance_m": 2200.5,
+      "eta": "2026-12-18T10:12:00-05:00",
+      "road_type": "highway"
+    }
+  ]
+}

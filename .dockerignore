@@ -19,4 +19,9 @@ ml/mlartifacts
 ml/mlflow.db
 **/*.pyc
 
+# Keep New England crash Parquets (~232 MB, Git LFS) out of images.
+# Boston lookups (boston_recent_crashes.json, verdict_thresholds.json) remain.
+ml/data/new_england
+ml/data/new_england/**
+
 gha-creds-*.json

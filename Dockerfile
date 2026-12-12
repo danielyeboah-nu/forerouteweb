@@ -26,7 +26,10 @@ RUN addgroup --system --gid 1001 nodejs \
 COPY --from=builder --chown=nextjs:nodejs /app/web/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/web/.next/static ./.next/static
 COPY --from=builder --chown=nextjs:nodejs /app/web/package.json ./package.json
-COPY --chown=nextjs:nodejs ml/data ./ml/data
+# Boston lookup JSON only — never copy ml/data/new_england into the web image.
+COPY --chown=nextjs:nodejs ml/data/boston_recent_crashes.json ./ml/data/boston_recent_crashes.json
+COPY --chown=nextjs:nodejs ml/data/verdict_thresholds.json ./ml/data/verdict_thresholds.json
+COPY --chown=nextjs:nodejs ml/data/boston_crash_density.json ./ml/data/boston_crash_density.json
 
 USER nextjs
 EXPOSE 8080

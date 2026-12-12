@@ -21,6 +21,14 @@ The MLflow model server must already be running (`cd ../ml && make serve`). If `
 ## Routes
 
 - `POST /api/routes` — body `{ from, to }` (city names or `fromLngLat`/`toLngLat`). Returns ranked-by-risk alternatives with per-segment weather, rule-based risk score, and (when MLflow is reachable) ML hazard probability.
+- `POST /api/difficulty` — **mock** difficulty API (requires `DIFFICULTY_MOCK_ENABLED=true`). Deterministic per `fixture_id`. See `docs/difficulty-mock-fixtures.md`. Does not change `/api/routes` behavior.
+- `/difficulty-mock` — small QA page for mock fixtures (same env flag).
+
+## Module boundaries
+
+- `lib/difficulty/` — only runtime scoring / star-mapping module (skeleton in this merge).
+- `components/difficulty/` — reusable `StarRating` UI (renders `DifficultyDisplayState` only).
+- Do not import `ml/` from UI components.
 
 ## File map
 
@@ -29,19 +37,25 @@ web/
 ├── app/
 │   ├── layout.tsx
 │   ├── page.tsx                  # client home (search + map + cards + detail)
+│   ├── difficulty-mock/page.tsx  # QA helper for mock fixtures
 │   ├── globals.css
-│   └── api/routes/route.ts       # orchestrator: Mapbox → Weather → MLflow → score
+│   └── api/
+│       ├── routes/route.ts       # orchestrator: Mapbox → Weather → MLflow → score
+│       └── difficulty/route.ts   # mock POST /api/difficulty
 ├── components/
+│   ├── difficulty/StarRating.tsx
 │   ├── SearchForm.tsx
-│   ├── MapView.tsx               # mapbox-gl polylines colored by risk level
+│   ├── MapView.tsx
 │   ├── RouteCard.tsx
-│   ├── RouteDetail.tsx           # factor breakdown + per-segment table
+│   ├── RouteDetail.tsx
 │   └── RiskBadge.tsx
 ├── lib/
-│   ├── types.ts                  # Route, RouteSegment, WeatherCondition, RiskScore
-│   ├── risk.ts                   # port of iOS RiskCalculator.swift
-│   ├── mapbox.ts                 # Directions + Geocoding + polyline segmentation
-│   ├── weather.ts                # OpenWeather adapter + Magnus dew point
-│   └── mlflow.ts                 # POST /invocations (dataframe_split)
+│   ├── difficulty/               # scoring skeleton + mock fixtures
+│   ├── types.ts
+│   ├── risk.ts
+│   ├── mapbox.ts
+│   ├── weather.ts
+│   └── mlflow.ts
 └── ...
 ```
+

@@ -1,0 +1,4 @@
+{
+  "error": "out_of_coverage",
+  "message": "should not use reason codes in error schema"
+}

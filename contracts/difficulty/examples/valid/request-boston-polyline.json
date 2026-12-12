@@ -1,0 +1,43 @@
+{
+  "origin": {
+    "lng": -71.0589,
+    "lat": 42.3601,
+    "name": "Boston"
+  },
+  "destination": {
+    "lng": -71.1,
+    "lat": 42.35,
+    "name": "Brookline"
+  },
+  "departure_time": "2026-12-18T10:00:00-05:00",
+  "source": "mapbox",
+  "segments": [
+    {
+      "polyline": [
+        [
+          -71.0589,
+          42.3601
+        ],
+        [
+          -71.05,
+          42.365
+        ],
+        [
+          -71.04,
+          42.37
+        ]
+      ],
+      "distance_m": 1800.0,
+      "weather": {
+        "temperature": -2.0,
+        "precipitation_type": "snow",
+        "precipitation_intensity": 0.4,
+        "wind_speed": 18.0,
+        "visibility": 2.0,
+        "humidity": 80,
+        "dew_point": -4.0
+      },
+      "road_type": "arterial"
+    }
+  ]
+}
