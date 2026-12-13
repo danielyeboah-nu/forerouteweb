@@ -17,6 +17,9 @@ ml/mlartifacts/
 ml/mlflow.db
 ml/.cache/
 ml/*.egg-info/
+ml/generated/
+ml/foreroute_ml/**/__pycache__/
+ml/tests/__pycache__/
 **/*.pyc
 
 # TypeScript

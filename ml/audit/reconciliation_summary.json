@@ -1,0 +1,220 @@
+{
+  "commit_pr3": "d54d125e199e08b141bdce59414c61843e67e65c",
+  "seed": 42,
+  "sample_mode": false,
+  "sample_n_per_state": null,
+  "reporting_lag_days": 90,
+  "history_days": 365,
+  "train_sample_window": [
+    "2022-04-01",
+    "2024-12-31"
+  ],
+  "weather_source": "none (offline placeholder; Open-Meteo archive planned for FR-6 fetch budget)",
+  "road_class_source": "none (offline placeholder; proposed bulk source = OSM Geofabrik New England extract mapped via highway=* \u2192 5-class taxonomy, CONTRACT \u00a73.3 A)",
+  "reconciliation": {
+    "all_match": true,
+    "states": {
+      "ME": {
+        "validation_normalized_rows": 362452,
+        "parquet_normalized_rows": 362452
+      },
+      "MA": {
+        "validation_normalized_rows": 771884,
+        "parquet_normalized_rows": 771884
+      },
+      "CT": {
+        "validation_normalized_rows": 1227614,
+        "parquet_normalized_rows": 1227614
+      },
+      "VT": {
+        "validation_normalized_rows": 183115,
+        "parquet_normalized_rows": 183115
+      },
+      "RI": {
+        "validation_normalized_rows": 148459,
+        "parquet_normalized_rows": 148459
+      }
+    },
+    "total_parquet_rows": 2693524
+  },
+  "funnel": {
+    "pr1_rows": {
+      "ME": 362452,
+      "MA": 771884,
+      "CT": 1227614,
+      "VT": 183115,
+      "RI": 148459,
+      "total": 2693524
+    },
+    "non_null_timestamp": {
+      "ME": 362452,
+      "MA": 771611,
+      "CT": 1227614,
+      "VT": 182992,
+      "RI": 148459,
+      "total": 2693128
+    },
+    "in_window_2021_2025_local": {
+      "ME": 168181,
+      "MA": 661073,
+      "CT": 512125,
+      "VT": 40843,
+      "RI": 148459,
+      "total": 1530681
+    },
+    "non_null_coords": {
+      "ME": 168181,
+      "MA": 637069,
+      "CT": 512125,
+      "VT": 40047,
+      "RI": 148459,
+      "total": 1505881
+    },
+    "in_state_bbox": {
+      "ME": 168181,
+      "MA": 637069,
+      "CT": 512124,
+      "VT": 40047,
+      "RI": 146507,
+      "total": 1503928
+    },
+    "dedup_exact": {
+      "ME": 168181,
+      "MA": 637069,
+      "CT": 512124,
+      "VT": 40046,
+      "RI": 146506,
+      "total": 1503926
+    },
+    "time_known": {
+      "ME": 168024,
+      "MA": 636559,
+      "CT": 511870,
+      "VT": 39760,
+      "RI": 146441,
+      "total": 1502654
+    }
+  },
+  "positives_after_filters": {
+    "ME": 168024,
+    "MA": 636559,
+    "CT": 511870,
+    "VT": 39760,
+    "RI": 146441
+  },
+  "positives_total": 1502654,
+  "model_positives": 1133381,
+  "labels": {
+    "label_all": 1502654,
+    "label_injury_plus": 348432
+  },
+  "per_year": {
+    "ME": {
+      "2021": 32611,
+      "2022": 33990,
+      "2023": 33672,
+      "2024": 32699,
+      "2025": 35052
+    },
+    "MA": {
+      "2021": 119613,
+      "2022": 129595,
+      "2023": 129882,
+      "2024": 130180,
+      "2025": 127289
+    },
+    "CT": {
+      "2021": 101094,
+      "2022": 102755,
+      "2023": 100389,
+      "2024": 104221,
+      "2025": 103411
+    },
+    "VT": {
+      "2021": 10188,
+      "2022": 8264,
+      "2023": 7035,
+      "2024": 6914,
+      "2025": 7359
+    },
+    "RI": {
+      "2021": 31691,
+      "2022": 30298,
+      "2023": 28876,
+      "2024": 25393,
+      "2025": 30183
+    }
+  },
+  "road_class": {
+    "ME": {
+      "unknown": 506712
+    },
+    "MA": {
+      "unknown": 1944472
+    },
+    "CT": {
+      "unknown": 1543828
+    },
+    "VT": {
+      "unknown": 108416
+    },
+    "RI": {
+      "unknown": 430096
+    }
+  },
+  "negatives": 3400143,
+  "splits": {
+    "by_split": {
+      "test": 220862,
+      "test_in_block": 992314,
+      "train": 2711533,
+      "train_holdout": 608815
+    },
+    "by_state_split": {
+      "CT": {
+        "test": 87446,
+        "test_in_block": 326198,
+        "train": 888823,
+        "train_holdout": 241361
+      },
+      "MA": {
+        "test": 80315,
+        "test_in_block": 428841,
+        "train": 1206527,
+        "train_holdout": 228789
+      },
+      "ME": {
+        "test": 28756,
+        "test_in_block": 111452,
+        "train": 290865,
+        "train_holdout": 75639
+      },
+      "RI": {
+        "test": 16240,
+        "test_in_block": 104492,
+        "train": 267910,
+        "train_holdout": 41454
+      },
+      "VT": {
+        "test": 8105,
+        "test_in_block": 21331,
+        "train": 57408,
+        "train_holdout": 21572
+      }
+    }
+  },
+  "leakage": {
+    "shared_spatial_blocks": [],
+    "n_shared_spatial_blocks": 0,
+    "spatial_leakage": false,
+    "train_rows": 677874,
+    "test_rows": 55171,
+    "temporal_ok": true,
+    "train_local_max": "2024-12-31 23:58:00-05:00",
+    "test_local_min": "2025-01-01 00:08:00-05:00",
+    "seed": 42,
+    "holdout_fold": 0
+  },
+  "dataset_path": "ml/generated/full/ne_training_dataset.parquet",
+  "rows_written": 4533524
+}
