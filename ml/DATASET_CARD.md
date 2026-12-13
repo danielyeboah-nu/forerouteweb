@@ -58,10 +58,10 @@ Negatives synthesized: 3,400,143. Seed: 42.
 
 | Feature group | Bulk training source | Offline default |
 |---|---|---|
-| Weather (7 fields) | Open-Meteo Historical Weather API (planned; pluggable `foreroute_ml.enrichment.weather`) | `NullWeatherEnricher` — columns left null so builds need no API keys |
-| Road class | OSM Geofabrik New England extract → 5-class taxonomy (`CONTRACT.md` §3.3 A); pluggable `foreroute_ml.enrichment.road_class` | `NullRoadClassEnricher` — `road_type=unknown` |
+| Weather (7 fields) | Open-Meteo Historical Weather API, grid-cached (`--weather-source open-meteo`) | `--weather-source stub` leaves columns missing |
+| Road class | Shared OSM Geofabrik index, 25 m lookup (`--road-source osm --road-index ...`) | `--road-source stub` sets `road_type=unknown` |
 
-Live enrichers raise until an index/API is wired; `--weather null --road null` is the deterministic path.
+`--weather-source stub --road-source stub` is the offline path. `--weather-offline` reads the Open-Meteo Parquet cache and does not call the network. Lookups with no cached hour stay missing. A point more than 25 m from a mapped road is `unknown`.
 
 ## `prior_year_crash_count`
 
@@ -69,6 +69,6 @@ Cell-based 0.001° grid, 3×3 neighborhood, window `[t − L − 365d, t − L)`
 
 ## Still deferred (later FR / open Qs)
 
-- Live Open-Meteo fetch budget and OSM road index materialization (Q10 / Q23).
-- Stratified weather/road subsample sizing once live enrichers run.
-- Model training and star calibration (FR-7 / ML-6+).
+- Full-scale Open-Meteo fetch budget and the Geofabrik PBF materialization (both gitignored; commands in `ml/README.md`).
+- Stratified weather/road subsample sizing once the live enrichers run at full scale.
+- Q26 star-threshold method. The pluggable interface is in `foreroute_ml/calibration.py`.

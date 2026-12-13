@@ -115,10 +115,10 @@ def assert_no_temporal_leakage(
         in_window = (crash_ts >= start.iloc[i]) & (crash_ts < end.iloc[i])
         at_or_after_end = near & (crash_ts >= end.iloc[i])
         if bool(at_or_after_end.any()) and counts[i] > 0:
-            # Feature must not include anything at or after end (= t−L).
-            leaked = crashes.loc[at_or_after_end]
-            # Only fail if those would have been counted under an inclusive upper bound.
-            pass
+            # The feature window is [start, t−L). A crash at or after t−L must
+            # not also fall inside that window.
+            if bool((near & in_window & (crash_ts >= end.iloc[i])).any()):
+                raise AssertionError(f"sample {i}: counted a crash at or after t-L")
         # Recompute by brute force for this sample and compare.
         brute = int((near & in_window).sum())
         if brute != int(counts[i]):
