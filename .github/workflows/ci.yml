@@ -33,6 +33,7 @@ jobs:
               - 'contracts/difficulty/schema/**'
             ml:
               - 'ml/**'
+              - '.github/workflows/ci.yml'
             contracts:
               - 'contracts/**'
             docker:
@@ -97,6 +98,11 @@ jobs:
           test -f ml/data/new_england/README.md
           test -d ml/data/new_england/normalized
           test -d ml/data/new_england/raw
+      - name: Install unit-test dependencies
+        run: pip install pandas==2.2.3 numpy==1.26.4 pytest
+      - name: Run ML unit tests
+        working-directory: ml
+        run: pytest test_new_england_sources.py -q
 
   contracts:
     name: Contract examples and drift
