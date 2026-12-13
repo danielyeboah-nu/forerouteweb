@@ -1,19 +1,15 @@
-"""Weather attachment. Live Open-Meteo is optional; null enricher is deterministic offline."""
+"""Weather attachment. Live Open-Meteo or an offline stub that leaves fields missing."""
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Protocol
 
 import pandas as pd
 
-WEATHER_COLS = (
-    "temperature",
-    "precipitation_type",
-    "precipitation_intensity",
-    "wind_speed",
-    "visibility",
-    "humidity",
-    "dew_point",
-)
+from ..schema import WEATHER_FEATURES
+from ..weather.open_meteo import OpenMeteoWeatherEnricher
+
+WEATHER_COLS = WEATHER_FEATURES
 
 
 class WeatherEnricher(Protocol):
@@ -23,39 +19,54 @@ class WeatherEnricher(Protocol):
     def attach(self, df: pd.DataFrame) -> pd.DataFrame: ...
 
 
-class NullWeatherEnricher:
-    """Offline placeholder: leaves weather null so builds work without API keys."""
+_WEATHER_ALIASES = {
+    "null": "stub",
+    "none": "stub",
+    "offline": "stub",
+    "stub": "stub",
+    "open-meteo": "open-meteo",
+    "open-meteo-archive": "open-meteo",
+}
 
-    name = "null"
-    source = "none (offline placeholder; Open-Meteo archive planned for FR-6 fetch budget)"
+
+def normalize_weather_source(name: str) -> str:
+    key = str(name).strip().lower().replace("_", "-")
+    if key not in _WEATHER_ALIASES:
+        raise ValueError(f"unknown weather enricher {name!r} (expected open-meteo|stub)")
+    return _WEATHER_ALIASES[key]
+
+
+class NullWeatherEnricher:
+    """Offline stub. Leaves weather missing so builds do not invent values."""
+
+    source = "stub (offline; weather left missing, no invented values)"
+
+    def __init__(self, name: str = "stub"):
+        self.name = name
 
     def attach(self, df: pd.DataFrame) -> pd.DataFrame:
         out = df.copy()
-        for c in WEATHER_COLS:
-            if c not in out.columns:
-                out[c] = pd.NA
+        for col in WEATHER_COLS:
+            if col not in out.columns:
+                out[col] = pd.NA
         out["weather_source"] = self.name
         return out
 
 
-class OpenMeteoWeatherEnricher:
-    """Stub for bulk Open-Meteo archive fetches (grid cell × date). Not called offline."""
-
-    name = "open_meteo_archive"
-    source = "Open-Meteo Historical Weather API (temperature_2m, precipitation, wind_speed_10m, visibility, relative_humidity_2m, dew_point_2m)"
-
-    def __init__(self, api_url: str | None = None):
-        self.api_url = api_url or "https://archive-api.open-meteo.com/v1/archive"
-
-    def attach(self, df: pd.DataFrame) -> pd.DataFrame:
-        raise NotImplementedError(
-            "Live Open-Meteo bulk fetch is deferred; use NullWeatherEnricher for offline builds"
-        )
-
-
-def get_weather_enricher(name: str = "null") -> WeatherEnricher:
-    if name in ("null", "offline", "none"):
-        return NullWeatherEnricher()
-    if name in ("open_meteo", "open_meteo_archive"):
-        return OpenMeteoWeatherEnricher()
-    raise ValueError(f"unknown weather enricher {name!r}")
+def get_weather_enricher(
+    name: str = "stub",
+    *,
+    cache_dir: str | Path | None = None,
+    cache_only: bool = False,
+    grid_deg: float = 0.1,
+    session=None,
+) -> WeatherEnricher:
+    kind = normalize_weather_source(name)
+    if kind == "stub":
+        return NullWeatherEnricher(name="stub")
+    return OpenMeteoWeatherEnricher(
+        cache_dir=cache_dir,
+        cache_only=cache_only,
+        grid_deg=grid_deg,
+        session=session,
+    )

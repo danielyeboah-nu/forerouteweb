@@ -9,7 +9,7 @@ from foreroute_ml.states import UTC
 
 pytestmark = pytest.mark.skipif(
     not (DATA_DIR / "normalized" / "me_crashes.parquet").exists()
-    or (DATA_DIR / "normalized" / "me_crashes.parquet").read_bytes()[:20].startswith(
+    or (DATA_DIR / "normalized" / "me_crashes.parquet").read_bytes()[:40].startswith(
         b"version https://git-lfs"
     ),
     reason="NE Parquet not pulled",

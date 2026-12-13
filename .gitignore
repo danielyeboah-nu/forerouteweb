@@ -18,6 +18,7 @@ ml/mlflow.db
 ml/.cache/
 ml/*.egg-info/
 ml/generated/
+*.osm.pbf
 ml/foreroute_ml/**/__pycache__/
 ml/tests/__pycache__/
 **/*.pyc
