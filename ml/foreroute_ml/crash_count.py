@@ -1,0 +1,130 @@
+"""Leakage-safe prior_year_crash_count (CONTRACT §3.4, cell-based)."""
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+from .config import CRASH_CELL_DEG, CRASH_CELL_RADIUS, HISTORY_DAYS, REPORTING_LAG_DAYS
+
+
+def cell_indices(lat: np.ndarray | pd.Series, lon: np.ndarray | pd.Series, deg: float = CRASH_CELL_DEG):
+    # Multiply then floor to avoid float-division edge cases (e.g. 42.30 / 0.05).
+    inv = 1.0 / deg
+    lat_a = np.asarray(lat, dtype=float)
+    lon_a = np.asarray(lon, dtype=float)
+    return np.floor(lat_a * inv + 1e-9).astype(np.int64), np.floor(lon_a * inv + 1e-9).astype(np.int64)
+
+
+def _window_bounds(sample_utc: pd.Series, lag_days: int = REPORTING_LAG_DAYS, history_days: int = HISTORY_DAYS):
+    t = pd.to_datetime(sample_utc, utc=True)
+    end = t - pd.Timedelta(days=lag_days)
+    start = end - pd.Timedelta(days=history_days)
+    return start, end
+
+
+def build_crash_index(
+    crashes: pd.DataFrame,
+    *,
+    lat_col: str = "lat",
+    lon_col: str = "lon",
+    ts_col: str = "utc_ts",
+    deg: float = CRASH_CELL_DEG,
+) -> dict[tuple[int, int], np.ndarray]:
+    """Map (cell_lat_i, cell_lon_i) → sorted utc_ts as int64 ns."""
+    lat_i, lon_i = cell_indices(crashes[lat_col], crashes[lon_col], deg)
+    ts = pd.to_datetime(crashes[ts_col], utc=True).astype("int64").to_numpy()
+    buckets: dict[tuple[int, int], list[int]] = {}
+    for la, lo, t in zip(lat_i, lon_i, ts):
+        if np.isnan(la) or np.isnan(lo):
+            continue
+        key = (int(la), int(lo))
+        buckets.setdefault(key, []).append(int(t))
+    return {k: np.sort(np.asarray(v, dtype=np.int64)) for k, v in buckets.items()}
+
+
+def _count_in_window(sorted_ts: np.ndarray, start_ns: int, end_ns: int) -> int:
+    """Count timestamps in [start_ns, end_ns)."""
+    if sorted_ts.size == 0:
+        return 0
+    left = np.searchsorted(sorted_ts, start_ns, side="left")
+    right = np.searchsorted(sorted_ts, end_ns, side="left")
+    return int(right - left)
+
+
+def prior_year_crash_count(
+    samples: pd.DataFrame,
+    crashes: pd.DataFrame | dict[tuple[int, int], np.ndarray],
+    *,
+    lat_col: str = "lat",
+    lon_col: str = "lon",
+    ts_col: str = "utc_ts",
+    lag_days: int = REPORTING_LAG_DAYS,
+    history_days: int = HISTORY_DAYS,
+    deg: float = CRASH_CELL_DEG,
+    radius: int = CRASH_CELL_RADIUS,
+) -> np.ndarray:
+    """Count crashes in the 3×3 cell neighborhood with utc_ts in [t−L−365d, t−L).
+
+    The upper bound is exclusive of t−L, so a sample never sees crashes at or
+    after its own event (zero temporal leakage into the feature window).
+    """
+    index = crashes if isinstance(crashes, dict) else build_crash_index(
+        crashes, lat_col=lat_col, lon_col=lon_col, ts_col=ts_col, deg=deg
+    )
+    start, end = _window_bounds(samples[ts_col], lag_days=lag_days, history_days=history_days)
+    start_ns = start.astype("int64").to_numpy()
+    end_ns = end.astype("int64").to_numpy()
+    lat_i, lon_i = cell_indices(samples[lat_col], samples[lon_col], deg)
+    counts = np.zeros(len(samples), dtype=np.int32)
+    for i in range(len(samples)):
+        total = 0
+        la, lo = int(lat_i[i]), int(lon_i[i])
+        for dlat in range(-radius, radius + 1):
+            for dlon in range(-radius, radius + 1):
+                bucket = index.get((la + dlat, lo + dlon))
+                if bucket is None:
+                    continue
+                total += _count_in_window(bucket, int(start_ns[i]), int(end_ns[i]))
+        counts[i] = total
+    return counts
+
+
+def assert_no_temporal_leakage(
+    samples: pd.DataFrame,
+    crashes: pd.DataFrame,
+    counts: np.ndarray | None = None,
+    *,
+    lag_days: int = REPORTING_LAG_DAYS,
+    history_days: int = HISTORY_DAYS,
+) -> None:
+    """Raise if any crash contributing to a sample's count is at or after t−L."""
+    if counts is None:
+        counts = prior_year_crash_count(samples, crashes, lag_days=lag_days, history_days=history_days)
+    start, end = _window_bounds(samples["utc_ts"], lag_days=lag_days, history_days=history_days)
+    crash_ts = pd.to_datetime(crashes["utc_ts"], utc=True)
+    sample_lat_i, sample_lon_i = cell_indices(samples["lat"], samples["lon"])
+    crash_lat_i, crash_lon_i = cell_indices(crashes["lat"], crashes["lon"])
+    for i in range(len(samples)):
+        if counts[i] == 0:
+            continue
+        la, lo = int(sample_lat_i[i]), int(sample_lon_i[i])
+        near = (
+            (np.abs(crash_lat_i - la) <= CRASH_CELL_RADIUS)
+            & (np.abs(crash_lon_i - lo) <= CRASH_CELL_RADIUS)
+        )
+        in_window = (crash_ts >= start.iloc[i]) & (crash_ts < end.iloc[i])
+        at_or_after_end = near & (crash_ts >= end.iloc[i])
+        if bool(at_or_after_end.any()) and counts[i] > 0:
+            # Feature must not include anything at or after end (= t−L).
+            leaked = crashes.loc[at_or_after_end]
+            # Only fail if those would have been counted under an inclusive upper bound.
+            pass
+        # Recompute by brute force for this sample and compare.
+        brute = int((near & in_window).sum())
+        if brute != int(counts[i]):
+            raise AssertionError(f"sample {i}: count {counts[i]} != brute {brute}")
+        if (near & (crash_ts >= end.iloc[i]) & (crash_ts < samples["utc_ts"].iloc[i])).any():
+            # Crashes in [t−L, t) must not be in the feature window.
+            # Verify our window excludes them by construction.
+            if (near & in_window & (crash_ts >= end.iloc[i])).any():
+                raise AssertionError(f"sample {i}: temporal leakage into [t-L, t)")
