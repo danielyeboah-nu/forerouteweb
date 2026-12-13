@@ -60,7 +60,7 @@ def hour_profiles(frames: dict) -> dict:
 
 
 def boston_training_hours() -> dict:
-    p = ROOT / "repo" / "ml" / "data" / "boston_crash_dataset.csv"
+    p = ROOT / "data" / "boston_crash_dataset.csv"
     df = pd.read_csv(p, usecols=["ts", "hour_of_day", "label"])
     pos = df[df["label"] == 1]
     h = pos["hour_of_day"].value_counts().sort_index()
@@ -74,7 +74,7 @@ def q17_boston_overlap() -> dict:
     yr = ma["crash_ts"].dt.year
     bbox = ma["lat"].between(42.20, 42.45) & ma["lon"].between(-71.20, -70.95)  # Boston model bbox
     city = ma["CITY_TOWN_NAME"].str.upper().eq("BOSTON")
-    b = pd.read_csv(ROOT / "repo" / "ml" / "data" / "boston_crash_dataset.csv", usecols=["ts", "label"])
+    b = pd.read_csv(ROOT / "data" / "boston_crash_dataset.csv", usecols=["ts", "label"])
     bpos = pd.to_datetime(b.loc[b["label"] == 1, "ts"], utc=True, format="mixed")
     return {
         "massdot_rows_in_boston_model_bbox_by_year": _counts(yr[bbox].astype("Int64")),

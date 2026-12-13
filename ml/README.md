@@ -8,7 +8,7 @@ Runtime scoring for the product lives in `web/lib/difficulty/` (skeleton in this
 
 ```
 ml/
-├── foreroute_ml/                  # NE dataset pipeline (FR-5/FR-6)
+├── foreroute_ml/                  # NE dataset, weather, roads, FR-7 training
 ├── tests/                         # pytest suite for foreroute_ml
 ├── CONTRACT.md                    # ML contract draft
 ├── DATASET_CARD.md                # filter log, labels, splits, enrichment sources
@@ -32,7 +32,8 @@ make install     # pip install -r requirements.txt
 make test-ml     # pytest foreroute_ml + new_england_sources
 make ne-dataset-sample   # fast FR-6 build (--sample)
 make ne-dataset          # full FR-6 build (writes ml/generated/full/)
-make train       # train + log + register best model
+make ne-train-sample     # FR-7 train/calibrate/SHAP on the synthetic fixture
+make train       # Boston-era train + log + register best model
 make mlflow-ui   # MLflow UI on http://localhost:5000
 make serve       # mlflow models serve on http://localhost:5001
 make smoke       # curl /invocations with a sample payload
@@ -42,8 +43,24 @@ One-command dataset build (from `ml/`, after `git lfs pull --include="ml/data/ne
 
 ```bash
 python -m foreroute_ml.build --sample
-python -m foreroute_ml.build
+python -m foreroute_ml.build --weather-source open-meteo --road-source osm --road-index ml/generated/roads/ne_roads.parquet
 ```
+
+FR-7 training. `--sample` uses a deterministic fixture and writes reports under `ml/generated/fr7_sample/` (gitignored). Those metrics are not New England crash metrics.
+
+```bash
+python -m foreroute_ml.train --sample
+```
+
+Full-scale invocation, after the road index and the enriched dataset exist:
+
+```bash
+python -m foreroute_ml.roads --download ml/generated/osm/new-england-latest.osm.pbf --out ml/generated/roads/ne_roads.parquet
+python -m foreroute_ml.build --weather-source open-meteo --road-source osm --road-index ml/generated/roads/ne_roads.parquet
+python -m foreroute_ml.train --dataset ml/generated/full/ne_training_dataset.parquet
+```
+
+Open-Meteo and the Geofabrik PBF stay on disk under `ml/generated/`. `--weather-offline` reads the weather cache only. A road farther than 25 m from the index is `unknown`, not `arterial`.
 
 ## Feature contract
 
