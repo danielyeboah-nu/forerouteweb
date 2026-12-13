@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 from foreroute_ml.enrichment.weather import get_weather_enricher, normalize_weather_source
-from foreroute_ml.schema import WEATHER_FEATURES
+from foreroute_ml.schema import PRECIP_TYPES, WEATHER_FEATURES
 from foreroute_ml.weather.open_meteo import (
     month_chunks,
     precipitation_type_from_wmo,
@@ -78,8 +78,8 @@ def _samples():
     ("code", "rain", "snow", "expected"),
     [
         (0, 0, 0, "none"),
-        (45, 0, 0, "fog"),
-        (48, 0, 0, "fog"),
+        (45, 0, 0, "none"),
+        (48, 0, 0, "none"),
         (51, 0.2, 0, "rain"),
         (61, 1, 0, "rain"),
         (80, 0, 0, "rain"),
@@ -97,6 +97,13 @@ def _samples():
 )
 def test_wmo_mapping(code, rain, snow, expected):
     assert precipitation_type_from_wmo(code, rain, snow) == expected
+
+
+def test_contract_precip_types_exclude_fog():
+    assert PRECIP_TYPES == ("none", "rain", "snow", "sleet", "freezingRain")
+    assert "fog" not in PRECIP_TYPES
+    assert precipitation_type_from_wmo(45, 0, 0) == "none"
+    assert precipitation_type_from_wmo(48, 0, 0) == "none"
 
 
 def test_units_and_visibility_default():
