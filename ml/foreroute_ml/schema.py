@@ -20,8 +20,8 @@ WIRE_FEATURES = (
 
 WEATHER_FEATURES = WIRE_FEATURES[:7]
 
-# freezingRain matches the wire enum; fog is the WMO 45/48 class.
-PRECIP_TYPES = ("none", "rain", "snow", "sleet", "freezingRain", "fog")
+# CONTRACT.md §3 wire enum (fog is not a precip type; visibility covers it).
+PRECIP_TYPES = ("none", "rain", "snow", "sleet", "freezingRain")
 
 ROAD_TYPES = ("highway", "arterial", "residential", "bridge", "tunnel")
 ROAD_UNKNOWN = "unknown"

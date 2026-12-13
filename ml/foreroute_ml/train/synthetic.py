@@ -57,7 +57,6 @@ def make_synthetic_frame(seed: int = 42, grid: int = 4) -> pd.DataFrame:
     ptype[wet & (temp > 2)] = "rain"
     cold_wet = wet & (temp <= 2)
     ptype[cold_wet] = rng.choice(["rain", "sleet", "freezingRain", "snow"], size=int(cold_wet.sum()))
-    ptype[(~wet) & winter & (rng.random(n) < 0.05)] = "fog"
     road = rng.choice(
         ["highway", "arterial", "residential", "bridge", "tunnel"],
         size=n,
@@ -67,7 +66,9 @@ def make_synthetic_frame(seed: int = 42, grid: int = 4) -> pd.DataFrame:
     humidity = np.clip(rng.normal(75, 12, n), 20, 100)
     wind = np.clip(rng.normal(18, 8, n), 0, 80)
     dew = temp - rng.uniform(0.5, 8.0, n)
-    visibility = np.where(ptype == "fog", rng.uniform(0.2, 2.0, n), np.where(wet, rng.uniform(2.0, 10.0, n), 10.0))
+    # Occasional low visibility without inventing a fog precip type.
+    foggy = (~wet) & winter & (rng.random(n) < 0.05)
+    visibility = np.where(foggy, rng.uniform(0.2, 2.0, n), np.where(wet, rng.uniform(2.0, 10.0, n), 10.0))
 
     liquid = np.isin(ptype, ["rain", "sleet", "freezingRain"])
     freeze = (temp <= 2) & liquid & (intensity > 0)

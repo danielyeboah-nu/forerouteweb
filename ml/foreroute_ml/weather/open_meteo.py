@@ -35,7 +35,6 @@ DEFAULT_ATTEMPTS = 5
 _SNOW_CODES = np.array([71, 73, 75, 77, 85, 86])
 _FREEZING_RAIN_CODES = np.array([66, 67])
 _SLEET_CODES = np.array([56, 57])
-_FOG_CODES = np.array([45, 48])
 
 
 def snap_grid(lat, lon, deg: float = DEFAULT_GRID_DEG):
@@ -52,8 +51,9 @@ def snap_grid(lat, lon, deg: float = DEFAULT_GRID_DEG):
 def precipitation_type_from_wmo(code, rain_mm=None, snowfall_cm=None):
     """Map one WMO weather code plus amounts onto the wire enum.
 
-    Snow wins over freezing rain, sleet, rain, and fog. A null code with no
-    positive amount stays missing (None), not ``none``.
+    Snow wins over freezing rain, sleet, and rain. WMO fog codes 45/48 map to
+    ``none`` (fog is carried by ``visibility``). A null code with no positive
+    amount stays missing (None), not ``none``.
     """
     rain = 0.0 if rain_mm is None or (isinstance(rain_mm, float) and np.isnan(rain_mm)) else float(rain_mm)
     snow = 0.0 if snowfall_cm is None or (isinstance(snowfall_cm, float) and np.isnan(snowfall_cm)) else float(snowfall_cm)
@@ -74,12 +74,11 @@ def _types_from_arrays(codes, rain, snow) -> np.ndarray:
     missing = np.isnan(codes)
     c = np.nan_to_num(codes, nan=-1).astype(int)
     out = np.array(["none"] * len(c), dtype=object)
-    fog = np.isin(c, _FOG_CODES)
+    # Fog codes stay "none"; continuous visibility already captures fog.
     rain_m = ((c >= 51) & (c <= 65)) | ((c >= 80) & (c <= 82)) | (rain > 0)
     sleet = np.isin(c, _SLEET_CODES)
     freezing = np.isin(c, _FREEZING_RAIN_CODES)
     snow_m = np.isin(c, _SNOW_CODES) | (snow > 0)
-    out[fog] = "fog"
     out[rain_m] = "rain"
     out[sleet] = "sleet"
     out[freezing] = "freezingRain"

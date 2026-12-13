@@ -26,7 +26,6 @@ _REASON_RULES = (
     ("precipitation_type_sleet", "freezing_precipitation"),
     ("precipitation_type_snow", "snow"),
     ("precipitation_type_rain", "rain"),
-    ("precipitation_type_fog", "fog"),
     ("precipitation_intensity", "precipitation_intensity"),
     ("log1p_prior_year_crash_count", "historical_crash_corridor"),
     ("prior_year_crash_count", "historical_crash_corridor"),
