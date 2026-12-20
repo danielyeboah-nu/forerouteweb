@@ -8,10 +8,12 @@ Runtime scoring for the product lives in `web/lib/difficulty/` (skeleton in this
 
 ```
 ml/
-├── foreroute_ml/                  # NE dataset pipeline (FR-5/FR-6)
+├── foreroute_ml/                  # NE dataset, weather, roads, FR-7 training
 ├── tests/                         # pytest suite for foreroute_ml
 ├── CONTRACT.md                    # ML contract draft
 ├── DATASET_CARD.md                # filter log, labels, splits, enrichment sources
+├── reports/fr7_v1/                # shipped FR-7 v1 NE metrics + Q26 stars
+├── reports/fr7_v2/                # intermediate with-history NE metrics
 ├── audit/                         # reconciliation summaries (JSON/Markdown)
 ├── generated/                     # gitignored build outputs (Parquet)
 ├── data/                          # training + lookup artifacts
@@ -32,7 +34,8 @@ make install     # pip install -r requirements.txt
 make test-ml     # pytest foreroute_ml + new_england_sources
 make ne-dataset-sample   # fast FR-6 build (--sample)
 make ne-dataset          # full FR-6 build (writes ml/generated/full/)
-make train       # train + log + register best model
+make ne-train-sample     # FR-7 train/calibrate/SHAP on the synthetic fixture
+make train       # Boston-era train + log + register best model
 make mlflow-ui   # MLflow UI on http://localhost:5000
 make serve       # mlflow models serve on http://localhost:5001
 make smoke       # curl /invocations with a sample payload
@@ -42,8 +45,27 @@ One-command dataset build (from `ml/`, after `git lfs pull --include="ml/data/ne
 
 ```bash
 python -m foreroute_ml.build --sample
-python -m foreroute_ml.build
+python -m foreroute_ml.build --weather-source open-meteo --road-source osm --road-index ml/generated/roads/ne_roads.parquet
 ```
+
+FR-7 training. `--sample` uses a deterministic fixture and writes reports under `ml/generated/fr7_sample/` (gitignored). Those metrics are not New England crash metrics.
+
+```bash
+python -m foreroute_ml.train --sample
+```
+
+Full-scale invocation. Prefer per-state Geofabrik extracts and a sharded road index (lower peak memory):
+
+```bash
+# Place <state>-latest.osm.pbf files under ml/generated/osm/ (maine, massachusetts, …)
+python -m foreroute_ml.roads --pbf-dir ml/generated/osm --out ml/generated/roads/ne
+python -m foreroute_ml.build --weather-source open-meteo --road-source osm --road-index ml/generated/roads/ne
+python -m foreroute_ml.train --dataset ml/generated/full/ne_training_dataset.parquet --shap-rows 2000
+```
+
+A single NE PBF still works (`--download` / `--pbf` → one parquet). Open-Meteo and Geofabrik artifacts stay under `ml/generated/`. `--weather-offline` reads the weather cache only. Visibility comes from the historical-forecast API (capped at 10 km); archive weather omits the null ERA5 visibility field. Negatives snap onto mapped OSM segments within 150 m. A point farther than 25 m from the index is `unknown`, not `arterial`.
+
+Shipped FR-7 v1 New England metrics live under `ml/reports/fr7_v1/` (all four SHAP gates pass; history dropped from the model via `USE_HISTORY_V1 = False`). Intermediate with-history numbers remain in `ml/reports/fr7_v2/`. Q26 star cuts (9 half-star, `higher_stars_safer`): `foreroute_ml/train/stars.py` (SSoT; `calibration.py` re-exports).
 
 ## Feature contract
 

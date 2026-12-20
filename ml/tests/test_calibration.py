@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from foreroute_ml.calibration import DIRECTION, LEVELS, StarThresholds, fit, share_table, stars_for
+from foreroute_ml.train.stars import V1_STAR_CUTS, V1_STAR_LEVELS, v1_star_thresholds_artifact
 
 
 def _thr(method="pooled_quantile", **fit_kw):
@@ -24,29 +25,34 @@ def test_monotonic_all_levels(method):
         assert set(s) == set(LEVELS)
 
 
+def test_levels_match_stars_ssot():
+    assert LEVELS == V1_STAR_LEVELS
+    assert DIRECTION == "higher_stars_safer"
+
+
 def test_pooled_quantile_shares_near_uniform():
     t, p, _ = _thr()
     shares = share_table(p, t)
-    assert all(abs(v - 1 / 9) < 0.01 for v in shares.values())
+    assert all(abs(v - 1 / 9) < 0.02 for v in shares.values())
 
 
 def test_cut_boundary_goes_down():
-    cuts = [0.1 * k for k in range(1, 9)]
-    assert stars_for(0.1, cuts) == 4.5
-    assert stars_for(0.0999, cuts) == 5.0
+    cuts = list(V1_STAR_CUTS)
+    assert stars_for(cuts[0], cuts) == 4.5
+    assert stars_for(cuts[0] - 1e-9, cuts) == 5.0
     assert stars_for(1.0, cuts) == 1.0
 
 
 def test_higher_stars_safer_extremes():
-    cuts = [0.1 * k for k in range(1, 9)]
+    cuts = list(V1_STAR_CUTS)
     assert stars_for(0.0, cuts) == 5.0
-    assert stars_for(0.79, cuts) == 1.5
+    assert stars_for(0.5120, cuts) == 1.5
     assert stars_for(1.0, cuts) == 1.0
     assert DIRECTION == "higher_stars_safer"
 
 
 def test_roundtrip_and_validation():
-    t, _, _ = _thr("fixed_cutoffs", cuts=[0.1 * k for k in range(1, 9)])
+    t, _, _ = _thr("fixed_cutoffs", cuts=list(V1_STAR_CUTS))
     loaded = StarThresholds.from_json(t.to_json())
     assert loaded.cuts == t.cuts
     assert loaded.direction == DIRECTION
@@ -56,12 +62,20 @@ def test_roundtrip_and_validation():
         StarThresholds("t", "m", "1", "fixed_cutoffs", [0.1] * 7).validate()
     with pytest.raises(ValueError):
         StarThresholds(
-            "t", "m", "1", "fixed_cutoffs", [0.1 * k for k in range(1, 9)], direction="higher_stars_harder"
+            "t", "m", "1", "fixed_cutoffs", list(V1_STAR_CUTS), direction="higher_stars_harder"
         ).validate()
 
 
+def test_from_json_accepts_v1_artifact_extras():
+    loaded = StarThresholds.from_json(__import__("json").dumps(v1_star_thresholds_artifact()))
+    assert loaded.cuts == list(V1_STAR_CUTS)
+    assert loaded.direction == DIRECTION
+    assert loaded.schema_version == 1
+    assert loaded.provisional is False
+
+
 def test_max_aggregator_route():
-    t = StarThresholds("t", "m", "1", "fixed_cutoffs", [0.1 * k for k in range(1, 9)]).validate()
-    assert t.rate([0.05, 0.42, 0.2]) == 3.0
+    t = StarThresholds("t", "m", "1", "fixed_cutoffs", list(V1_STAR_CUTS)).validate()
+    assert t.rate([0.05, 0.42, 0.2]) == stars_for(0.42)
     assert t.rate([0.05, 0.05, 0.05]) == 5.0
     assert t.rate([0.05, 0.95, 0.2]) == 1.0

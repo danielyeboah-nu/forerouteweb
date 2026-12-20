@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Status | Built 2026-12-13 (FR-6 / ML-4 + ML-5). |
+| Status | FR-6 dataset + FR-7 v2 training pipeline (snapped negatives, forecast visibility, sharded roads, stratified SHAP). |
 | Source | `forerouteweb` `main` at PR #3 `d54d125` (timestamp UTC fix + wildlife mapping). Counts reconcile to PR #1 `e841c8c` row totals. |
-| Reproduce | From `ml/`: `python -m foreroute_ml.build --sample` or `python -m foreroute_ml.build`. Requires Git LFS Parquets under `data/new_england/`. |
-| Outputs | Written to `ml/generated/` (gitignored). Small JSON/Markdown summaries also under `ml/audit/`. |
+| Reproduce | From `ml/`: `python -m foreroute_ml.build --sample` or full build with `--road-index` pointing at a parquet or shard dir. Requires Git LFS Parquets under `data/new_england/`. |
+| Outputs | Written to `ml/generated/` (gitignored). Lean FR-7 v2 metrics under `ml/reports/fr7_v2/`. Audit summaries under `ml/audit/`. |
 
 Decided 2026-12-06: primary label = all crashes; injury-or-worse alongside. Animal crashes stay in. Coverage and time-basis rules are in `CONTRACT.md`.
 
@@ -58,17 +58,21 @@ Negatives synthesized: 3,400,143. Seed: 42.
 
 | Feature group | Bulk training source | Offline default |
 |---|---|---|
-| Weather (7 fields) | Open-Meteo Historical Weather API (planned; pluggable `foreroute_ml.enrichment.weather`) | `NullWeatherEnricher` — columns left null so builds need no API keys |
-| Road class | OSM Geofabrik New England extract → 5-class taxonomy (`CONTRACT.md` §3.3 A); pluggable `foreroute_ml.enrichment.road_class` | `NullRoadClassEnricher` — `road_type=unknown` |
+| Weather (7 fields) | Open-Meteo archive (no visibility field) + historical-forecast visibility (capped 10 km), grid-cached (`--weather-source open-meteo`) | `--weather-source stub` leaves columns missing |
+| Road class | Shared OSM Geofabrik index (single parquet or per-state shards), 25 m lookup (`--road-source osm --road-index ...`) | `--road-source stub` sets `road_type=unknown` |
 
-Live enrichers raise until an index/API is wired; `--weather null --road null` is the deterministic path.
+`--weather-source stub --road-source stub` is the offline path. `--weather-offline` reads the Open-Meteo Parquet cache and does not call the network. Lookups with no cached hour stay missing. Fog WMO codes 45/48 map to `precipitation_type=none` (visibility carries fog). Negatives are snapped onto mapped OSM segments within 150 m before the collision test. A point more than 25 m from a mapped road is `unknown`.
+
+## FR-7 v1 / v2 metrics
+
+See `ml/reports/fr7_v1/` for the shipped v1 run and `ml/reports/fr7_v2/` for the intermediate with-history run (`benchmark.md`, `shap_gates.md`, `before_after.md`, `dataset_summary.json`).
+
+**Gate 1 history:** On the v2 NE run, `prior_year_crash_count` SHAP direction inverted (corr ≈ −0.690). Daniel's v1 pick: keep the column on the 15-feature wire but **exclude it from the model** (`USE_HISTORY_V1 = False` in `foreroute_ml/train/features.py`). Gate 1 marks `crash_history` as `not_in_model` and passes; Gates 2–4 pass. Detail: `reports/fr7_v1/gate1_history_decision.md`.
 
 ## `prior_year_crash_count`
 
-Cell-based 0.001° grid, 3×3 neighborhood, window `[t − L − 365d, t − L)` on `utc_ts`. Unit tests assert zero temporal leakage.
+Cell-based 0.001° grid, 3×3 neighborhood, window `[t − L − 365d, t − L)` on `utc_ts`. Remains on the 15-column wire; v1 model ignores it (`USE_HISTORY_V1 = False`). Unit tests assert zero temporal leakage (legal window recount + lag-gap exclusion).
 
 ## Still deferred (later FR / open Qs)
 
-- Live Open-Meteo fetch budget and OSM road index materialization (Q10 / Q23).
-- Stratified weather/road subsample sizing once live enrichers run.
-- Model training and star calibration (FR-7 / ML-6+).
+- Q26 star-threshold method. **Locked for NE v1:** 9 half-star levels (`5.0 … 1.0`) with tiered quantiles 10/20/30/42/55/68/80/88 → cuts `[0.0705, 0.1053, 0.1354, 0.1822, 0.2418, 0.3111, 0.3967, 0.5121]` (**5.0★ safest → 1.0★ highest risk**). Canonical export: `foreroute_ml/train/stars.py` (SSoT; `calibration.py` re-exports PR #10 schema with `direction` / `schema_version: 1`). Report: `reports/fr7_v1/q26_calibration.md`.

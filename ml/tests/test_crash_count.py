@@ -53,7 +53,7 @@ def test_sample_does_not_count_itself():
 
 
 def test_zero_leakage_into_lag_gap():
-    """Crashes in [t−L, t) must not contribute."""
+    """Crashes in [t−L, t) must not contribute; assertion catches a leaky window."""
     sample_t = pd.Timestamp("2023-06-01 12:00:00+00:00")
     lag_end = sample_t - pd.Timedelta(days=REPORTING_LAG_DAYS)
     in_gap = lag_end + pd.Timedelta(days=1)
@@ -72,6 +72,12 @@ def test_zero_leakage_into_lag_gap():
     counts = prior_year_crash_count(samples, crashes)
     assert counts.tolist() == [1]
     assert_no_temporal_leakage(samples, crashes, counts)
+
+    # A [start, t) window would incorrectly include the lag-gap crash (count=2
+    # vs legal brute=1). The assertion fails the brute recount first.
+    leaky_counts = np.array([2], dtype=np.int32)
+    with pytest.raises(AssertionError, match="!= brute"):
+        assert_no_temporal_leakage(samples, crashes, leaky_counts)
 
 
 def test_index_roundtrip_matches_direct():

@@ -31,6 +31,8 @@ NEGATIVE_RATIO = 3
 NEGATIVE_JITTER_DEG = 0.0005
 NEGATIVE_COLLISION_M = 150.0
 NEGATIVE_COLLISION_HOURS = 2.0
+# Jittered negatives are projected onto the nearest mapped OSM segment within this radius (else redrawn).
+NEGATIVE_SNAP_MAX_M = 150.0
 DEFAULT_SEED = 42
 
 # Row counts PR #1 states in ml/data/new_england/README.md (commit e841c8c).

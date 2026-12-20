@@ -24,8 +24,8 @@ from .config import (
     TRAIN_SAMPLE_START,
 )
 from .crash_count import build_crash_index, prior_year_crash_count
-from .enrichment.road_class import get_road_enricher
-from .enrichment.weather import get_weather_enricher
+from .enrichment.road_class import get_road_enricher, normalize_road_source
+from .enrichment.weather import get_weather_enricher, normalize_weather_source
 from .labels import attach_labels
 from .negatives import synthesize_negatives
 from .splits import assign_splits, leakage_report
@@ -116,8 +116,12 @@ def run_build(
     sample_n: int = 2000,
     seed: int = DEFAULT_SEED,
     out_dir: Path | None = None,
-    weather: str = "null",
-    road: str = "null",
+    weather: str = "stub",
+    road: str = "stub",
+    weather_cache: Path | None = None,
+    weather_offline: bool = False,
+    weather_grid_deg: float = 0.1,
+    road_index: Path | None = None,
     skip_negatives: bool = False,
     skip_crash_count: bool = False,
 ) -> dict:
@@ -138,10 +142,12 @@ def run_build(
     model_positives = positives[positives["temporal_split"].isin(["train", "test"])].copy()
 
     print("[4/7] synthesizing negatives" if not skip_negatives else "[4/7] skipping negatives", flush=True)
+    rd = get_road_enricher(road, index_path=road_index)
     if skip_negatives:
         negatives = model_positives.iloc[0:0].copy()
     else:
-        negatives = synthesize_negatives(model_positives, positives, seed=seed)
+        snap_index = getattr(rd, "index", None)
+        negatives = synthesize_negatives(model_positives, positives, seed=seed, road_index=snap_index)
         if len(negatives):
             negatives = assign_splits(negatives)
 
@@ -156,8 +162,12 @@ def run_build(
         combined["prior_year_crash_count"] = prior_year_crash_count(combined, index)
 
     print("[6/7] enrichment (weather + road class)", flush=True)
-    wx = get_weather_enricher(weather)
-    rd = get_road_enricher(road)
+    wx = get_weather_enricher(
+        weather,
+        cache_dir=weather_cache,
+        cache_only=weather_offline,
+        grid_deg=weather_grid_deg,
+    )
     combined = wx.attach(combined)
     combined = rd.attach(combined)
     combined["hour_of_day"] = combined["local_ts"].dt.hour.astype("Int64")
@@ -333,18 +343,31 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--sample-n", type=int, default=2000, help="Per-state cap when --sample")
     ap.add_argument("--seed", type=int, default=DEFAULT_SEED)
     ap.add_argument("--out", type=str, default=None, help="Output directory (default ml/generated/{sample|full})")
-    ap.add_argument("--weather", default="null", help="Weather enricher: null|open_meteo")
-    ap.add_argument("--road", default="null", help="Road-class enricher: null|osm")
+    ap.add_argument("--weather-source", default=None, help="open-meteo|stub")
+    ap.add_argument("--weather", default=None, help="Legacy alias of --weather-source")
+    ap.add_argument("--weather-cache", default=None, help="Parquet cache directory for Open-Meteo cells")
+    ap.add_argument("--weather-offline", action="store_true", help="Cache-only weather; missing hours stay null")
+    ap.add_argument("--weather-grid-deg", type=float, default=0.1)
+    ap.add_argument("--road-source", default=None, help="osm|stub")
+    ap.add_argument("--road", default=None, help="Legacy alias of --road-source")
+    ap.add_argument("--road-index", default=None, help="Shared road-class Parquet from foreroute_ml.roads")
     ap.add_argument("--skip-negatives", action="store_true")
     ap.add_argument("--skip-crash-count", action="store_true")
     args = ap.parse_args(argv)
+    weather_name = normalize_weather_source(args.weather_source or args.weather or "stub")
+    road_name = normalize_road_source(args.road_source or args.road or "stub")
+    cache = Path(args.weather_cache) if args.weather_cache else GENERATED_DIR / "weather_cache"
     run_build(
         sample=args.sample,
         sample_n=args.sample_n,
         seed=args.seed,
         out_dir=Path(args.out) if args.out else None,
-        weather=args.weather,
-        road=args.road,
+        weather=weather_name,
+        road=road_name,
+        weather_cache=cache if weather_name == "open-meteo" else None,
+        weather_offline=args.weather_offline,
+        weather_grid_deg=args.weather_grid_deg,
+        road_index=Path(args.road_index) if args.road_index else None,
         skip_negatives=args.skip_negatives,
         skip_crash_count=args.skip_crash_count,
     )

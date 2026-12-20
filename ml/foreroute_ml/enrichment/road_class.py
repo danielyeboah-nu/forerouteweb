@@ -1,11 +1,15 @@
-"""Road-class attachment. OSM index is the proposed bulk source (CONTRACT §3.3 A)."""
+"""Road-class attachment. The OSM index is shared with serving (CONTRACT §3.3 A)."""
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Protocol
 
 import pandas as pd
 
-ROAD_TYPES = ("highway", "arterial", "residential", "bridge", "tunnel", "unknown")
+from ..roads import RoadClassIndex, ShardedRoadIndex
+from ..schema import ROAD_UNKNOWN
+
+RoadIndex = RoadClassIndex | ShardedRoadIndex
 
 
 class RoadClassEnricher(Protocol):
@@ -15,40 +19,72 @@ class RoadClassEnricher(Protocol):
     def attach(self, df: pd.DataFrame) -> pd.DataFrame: ...
 
 
-class NullRoadClassEnricher:
-    """Offline placeholder: road_type=unknown until an OSM index is wired."""
+_ROAD_ALIASES = {
+    "null": "stub",
+    "none": "stub",
+    "offline": "stub",
+    "stub": "stub",
+    "osm": "osm",
+    "osm-geofabrik": "osm",
+}
 
-    name = "null"
-    source = (
-        "none (offline placeholder; proposed bulk source = OSM Geofabrik New England "
-        "extract mapped via highway=* → 5-class taxonomy, CONTRACT §3.3 A)"
-    )
+
+def normalize_road_source(name: str) -> str:
+    key = str(name).strip().lower().replace("_", "-")
+    if key not in _ROAD_ALIASES:
+        raise ValueError(f"unknown road enricher {name!r} (expected osm|stub)")
+    return _ROAD_ALIASES[key]
+
+
+class NullRoadClassEnricher:
+    """Offline stub. ``unknown`` is explicit — never a silent arterial default."""
+
+    source = "stub (offline; road_type=unknown, no silent arterial default)"
+
+    def __init__(self, name: str = "stub"):
+        self.name = name
 
     def attach(self, df: pd.DataFrame) -> pd.DataFrame:
         out = df.copy()
-        out["road_type"] = "unknown"
+        out["road_type"] = ROAD_UNKNOWN
         out["road_class_source"] = self.name
         return out
 
 
 class OsmRoadClassEnricher:
-    """Stub for an OSM-derived road index shared with serving."""
+    """25 m lookup on the shared Geofabrik index."""
 
-    name = "osm_geofabrik"
-    source = "OSM Geofabrik New England extract; motorway/trunk→highway; primary/secondary→arterial; else residential; bridge/tunnel overrides"
+    name = "osm"
+    source = (
+        "OSM Geofabrik New England (ME MA CT VT RI NH); "
+        "motorway/trunk→highway, primary/secondary→arterial, else residential; "
+        "bridge/tunnel override; unknown beyond 25 m"
+    )
 
-    def __init__(self, index_path: str | None = None):
-        self.index_path = index_path
+    def __init__(self, index: RoadIndex | None = None, index_path: str | Path | None = None):
+        if index is None:
+            if not index_path:
+                raise FileNotFoundError(
+                    "OSM road index required (--road-index). Refusing to default road_type to arterial."
+                )
+            index = RoadClassIndex.load(index_path)
+        self.index = index
+        self.index_path = str(index_path) if index_path else None
 
     def attach(self, df: pd.DataFrame) -> pd.DataFrame:
-        raise NotImplementedError(
-            "OSM road-class index is not bundled; use NullRoadClassEnricher for offline builds"
-        )
+        out = df.copy()
+        out["road_type"] = self.index.lookup_many(out["lat"], out["lon"])
+        out["road_class_source"] = self.name
+        return out
 
 
-def get_road_enricher(name: str = "null") -> RoadClassEnricher:
-    if name in ("null", "offline", "none"):
-        return NullRoadClassEnricher()
-    if name in ("osm", "osm_geofabrik"):
-        return OsmRoadClassEnricher()
-    raise ValueError(f"unknown road enricher {name!r}")
+def get_road_enricher(
+    name: str = "stub",
+    *,
+    index: RoadIndex | None = None,
+    index_path: str | Path | None = None,
+) -> RoadClassEnricher:
+    kind = normalize_road_source(name)
+    if kind == "stub":
+        return NullRoadClassEnricher(name="stub")
+    return OsmRoadClassEnricher(index=index, index_path=index_path)

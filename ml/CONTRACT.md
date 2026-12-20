@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | **Draft v0.3, 2026-12-20**. Decisions this version: star direction locked to `higher_stars_safer` (5★ safest/easiest → 1★ riskiest/hardest), superseding the Dec 6 `1★ easiest → 5★ hardest` direction. Prior: Q5 keep animals in; Q6 all-crash primary with injury+ alongside; Q8 departure time + optional per-segment ETA; coverage ≥ 80% of length with `coverage_fraction`. Q26 and the aggregator stay open until the 2027-01-12 report. |
+| Status | **Draft v0.4, 2026-12-20**. Decisions this version: star direction locked to `higher_stars_safer` (5.0★ safest/easiest → 1.0★ riskiest/hardest), superseding the Dec 6 `1★ easiest → 5★ hardest` direction. Prior: Q5 keep animals in; Q6 all-crash primary with injury+ alongside; Q8 departure time + optional per-segment ETA; coverage ≥ 80% of length with `coverage_fraction`. Q26 locked for NE v1 as 9 half-star levels with tiered quantiles 10/20/30/42/55/68/80/88 (cuts `[0.0705, 0.1053, 0.1354, 0.1822, 0.2418, 0.3111, 0.3967, 0.5121]`). |
 | Owner | Abiba (ML). Reviewers: ForeRoute Engineer (FR-9/FR-10), PM |
 | Data | `forerouteweb` `main` `e841c8c48c9891cc400239fc4b1ac117b73e7b66` (PR #1), counts reconciled exactly (`audit/reconciliation.md`) |
 | Sources | `pm/handoff-ml-contract.md` (ML-1 to ML-10), `pm/merge-plan.md` §3, §5, §8, §9 |
@@ -139,47 +139,50 @@ Bulk Tilequery over millions of training rows is not feasible, and serving must 
   - `manifest.json`, holding `release_version`, `model_version`, `thresholds_version`, `index_as_of`, data commit and SHA-256 for every file
 - The serving container loads the bundle by version; `Dockerfile.model` stops training at build.
 
-## 6. `star_thresholds.json` (ML-6; method = Q26 **[open: Daniel]**)
-Implemented and tested in `foreroute_ml/calibration.py` (`StarThresholds`).
+## 6. `star_thresholds.json` (ML-6; method = Q26 **[locked: Daniel]**)
+`foreroute_ml/train/stars.py` is the single source of truth for NE v1 cuts and the probability→star map. `foreroute_ml/calibration.py` (`StarThresholds`) uses the same PR #10 schema (`direction`, `schema_version: 1`, ascending levels) and accepts the v1 artifact JSON (unknown metadata such as `test_diagnostics` is ignored on load).
+
+**Locked-in v1 (9 half-star levels; tiered quantiles 10/20/30/42/55/68/80/88), fit on `train_holdout` of isotonic LightGBM:**
 
 ```json
 {
   "schema_version": 1,
-  "thresholds_version": "2027-01-15.1",
+  "thresholds_version": "2027-01-15.ne-v1-halfstar",
   "model_name": "ForeRoute-NERisk",
   "model_version": "1",
-  "method": "pooled_quantile",
+  "method": "tiered_quantiles_10_20_30_42_55_68_80_88",
   "aggregator": "max",
   "direction": "higher_stars_safer",
   "levels": [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5],
-  "cuts": [0.11, 0.17, 0.22, 0.27, 0.32, 0.38, 0.44, 0.52],
-  "state_cuts": null,
-  "cross_state_rule": null,
-  "provisional": true,
-  "coverage_artifact": {"path": "coverage_v1.geojson", "sha256": "<sha256>"},
-  "fit": {"dataset": "<dataset version>", "split": "2025 x held-out blocks", "n_routes": 0, "created_at": "<iso8601>"}
+  "cuts": [0.0705, 0.1053, 0.1354, 0.1822, 0.2418, 0.3111, 0.3967, 0.5121],
+  "provisional": false
 }
 ```
-(The cut values above are placeholders showing the shape, not fitted numbers.)
 
-**Direction (locked 2026-12-20):** `higher_stars_safer` — **5★ = safest/easiest → 1★ = riskiest/hardest**. This supersedes the Dec 6 `1★ easiest → 5★ hardest` direction. The half-star enum stays `[1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5]`.
+**Direction (locked 2026-12-20):** `higher_stars_safer` — **5.0★ = safest/easiest → 1.0★ = riskiest/hardest**. This supersedes the Dec 6 `1★ easiest → 5★ hardest` direction. The half-star enum stays `[1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5]`.
 
-Rules (identical in Python and in `web/lib/difficulty/`):
-1. Route probability = `aggregator` over segment probabilities: `max` (today's web behaviour), `mean`, or `length_weighted_mean`. **[open: Q26 report]** `max` makes long routes look riskier just because they have more segments, so the 1/12 report compares aggregators on the reference route set.
-2. Level index = number of cuts ≤ p (a probability equal to a cut clears that cut); stars = `levels[len(levels) - 1 - index]` so higher risk never yields higher stars.
+| Stars | Probability band | Meaning |
+|---|---|---|
+| 5.0★ | `p < 0.0705` | safest / easiest |
+| 4.5★ | `0.0705 ≤ p < 0.1053` | |
+| 4.0★ | `0.1053 ≤ p < 0.1354` | |
+| 3.5★ | `0.1354 ≤ p < 0.1822` | |
+| 3.0★ | `0.1822 ≤ p < 0.2418` | |
+| 2.5★ | `0.2418 ≤ p < 0.3111` | |
+| 2.0★ | `0.3111 ≤ p < 0.3967` | |
+| 1.5★ | `0.3967 ≤ p < 0.5121` | |
+| 1.0★ | `p ≥ 0.5121` | riskiest / hardest |
+
+A probability equal to a cut takes the lower (riskier) band. Tail-preserving design: ~10% of holdout mass in 5.0★ and ~10–15% in 1.0★, with a <50% per-level cap. See `ml/reports/fr7_v1/q26_calibration.md` for holdout/test diagnostics and rejected alternatives.
+
+Rules (identical in Python and in `web/lib/difficulty/` once wired):
+1. Route probability = `aggregator` over segment probabilities: `max` (today's web behaviour), `mean`, or `length_weighted_mean`. Aggregator choice remains pluggable for route scoring.
+2. Level index = number of cuts ≤ p (a probability equal to a cut clears that cut); stars = `levels[len(levels) - 1 - index]` so higher risk never yields higher stars. Equivalent helper: `stars_for_probability(p)` from `train/stars.py`.
 3. `cuts`: exactly 8, strictly ascending, within [0, 1]. Invalid files are rejected at load and the API returns `model_unavailable`.
-4. `state_cuts` is used only with `method = per_state_quantile`. Each state has 8 cuts, and `cross_state_rule = "segment_state"` means each segment is scored on its own state's scale and the route takes the **min** of the segment stars (riskiest under `higher_stars_safer`; defined for `aggregator = max` only).
+4. `state_cuts` remains available only for experimental `per_state_quantile` runs; not used in v1. Each state has 8 cuts, and `cross_state_rule = "segment_state"` means each segment is scored on its own state's scale and the route takes the **min** of the segment stars (riskiest under `higher_stars_safer`; defined for `aggregator = max` only).
 5. `direction` must be `higher_stars_safer`.
-6. `provisional: true` until Daniel confirms Q26. If Q26 is unanswered by 2027-01-15, the recommended method ships with `provisional: true`.
 
-**Q26 options (compared on the 2025 holdout and on a representative NE route sample, report due 2027-01-12):**
-| Method | What a 3-star means | For | Against |
-|---|---|---|---|
-| `pooled_quantile` | typical for New England | One scale everywhere; ~11% per level by construction on the fit set; simplest to explain across state lines | Rural VT/ME may cluster in high stars, dense MA/CT/RI in low |
-| `per_state_quantile` | typical for that state | Each state uses all 9 levels | Same road condition rated differently across a border; needs a cross-state rule (the handoff's extra unknown) |
-| `fixed_cutoffs` | a fixed probability band | Stable across retrains; easy to audit | Shares can collapse into a few levels (acceptance 11 risk); cuts need justification |
-
-Checks for any method: stars are **non-increasing** as risk probability rises across all 9 levels (unit-tested), share table pooled and per state (target 11% ± 5 points, **[proposed]**), and no half-star level above 50% of reference routes.
+Checks: stars are **non-increasing** as risk probability rises across all 9 levels (unit-tested); no half-star level above 50% of reference routes.
 
 ## 7. Coverage artifact (ML-9)
 - `coverage_v{n}.geojson`: a MultiPolygon of ME, MA, CT, VT and RI land boundaries (US Census TIGER/Line cartographic state boundaries, **[proposed]** 1:500k, buffered 200 m outward at the coast and international border, never into NH or NY). It also carries a per-feature `state` property for per-state cuts.
@@ -242,7 +245,7 @@ Response fields ML defines: `stars` (one of 9 levels, or `null`), `reason` (§8)
 - E7. Where the release bundle lives (Q13, with Daniel).
 
 **Need Daniel:**
-- D1. Q26 threshold method (§6), plus the aggregator (max vs length-weighted mean). Stays open until the 2027-01-12 report; the interface remains pluggable.
+- D1. Q26 threshold method (§6): locked for NE v1 as 9 half-star levels with tiered quantiles 10/20/30/42/55/68/80/88 (`higher_stars_safer`). Aggregator (max vs length-weighted mean) remains pluggable for route scoring.
 - D2. ~~Q6~~ decided 2026-12-06: all crashes primary, injury+ alongside.
 - D3. Q5 animal crashes decided 2026-12-06 (keep them in). **Still open:** Maine scope, statewide vs Portland.
 - D4. ~~Q8~~ decided 2026-12-06: departure time, plus a per-segment ETA when the client sends one.
