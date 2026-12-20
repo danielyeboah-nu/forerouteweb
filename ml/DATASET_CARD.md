@@ -73,6 +73,17 @@ See `ml/reports/fr7_v1/` for the shipped v1 run and `ml/reports/fr7_v2/` for the
 
 Cell-based 0.001° grid, 3×3 neighborhood, window `[t − L − 365d, t − L)` on `utc_ts`. Remains on the 15-column wire; v1 model ignores it (`USE_HISTORY_V1 = False`). Unit tests assert zero temporal leakage (legal window recount + lag-gap exclusion).
 
+## Drift monitoring (FR-8 / ML-10)
+
+- Package: `foreroute_ml/monitor/` (PSI, per-state slices, Q26 9 half-star bucket shift, Evidently HTML, retrain trigger).
+- Covered states: ME, MA, CT, VT, RI.
+- Reference = `split == train`; current = holdout/production window (default `test`).
+- Active-feature PSI uses the FR-7 v1 active wire set (all 15 columns except `prior_year_crash_count` while `USE_HISTORY_V1 = False`). Data-quality reports still cover the full wire.
+- **Retrain rule:** PSI > 0.25 on any active feature or calibrated `prediction_proba` (threshold SSoT: `foreroute_ml.monitor.config.PSI_THRESHOLD_DEFAULT`).
+- Star-bucket shares track all 9 half-star levels from `foreroute_ml.train.stars` (`5.0 … 1.0`, `higher_stars_safer`).
+- Reproduce: `python -m foreroute_ml.monitor --sample` or `--dataset … --model …`.
+
 ## Still deferred (later FR / open Qs)
 
+- History-feature redesign if a later model version re-enables `prior_year_crash_count` (`USE_HISTORY_V1`).
 - Q26 star-threshold method. **Locked for NE v1:** 9 half-star levels (`5.0 … 1.0`) with tiered quantiles 10/20/30/42/55/68/80/88 → cuts `[0.0705, 0.1053, 0.1354, 0.1822, 0.2418, 0.3111, 0.3967, 0.5121]` (**5.0★ safest → 1.0★ highest risk**). Canonical export: `foreroute_ml/train/stars.py` (SSoT; `calibration.py` re-exports PR #10 schema with `direction` / `schema_version: 1`). Report: `reports/fr7_v1/q26_calibration.md`.

@@ -1,4 +1,4 @@
-"""Generate monitoring_assignment.ipynb for the ForeRoute-BostonRisk assignment."""
+"""Generate monitoring_assignment.ipynb for ForeRoute NE (FR-8) + Boston legacy notes."""
 
 from __future__ import annotations
 
@@ -24,27 +24,35 @@ def code(text: str) -> dict:
 
 cells: list[dict] = []
 
-cells.append(md("""# ForeRoute — Model Monitoring with Evidently AI
+cells.append(md("""# ForeRoute — New England Model Monitoring (FR-8)
 
-**Assignment Part 2:** apply model and data monitoring techniques to the ForeRoute prediction application.
+**Assignment Part 2 / ML-10:** drift monitoring and the PSI retrain trigger for the five covered New England states (ME, MA, CT, VT, RI).
 
-This notebook follows the same pattern as Evidently's bicycle-demand monitoring example: define a stable **reference** window, define a **current** window, run Evidently reports, and save HTML artifacts that can be attached to the submission.
+This notebook uses the modular package `foreroute_ml.monitor` against the FR-7 v1 interface:
 
-**Use case:** `ForeRoute-BostonRisk`, a Boston crash-history classifier served through MLflow and used by the Next.js route planner.
+- 15-column wire input (`prior_year_crash_count` remains on the wire but is **ignored** by v1: `USE_HISTORY_V1 = False`)
+- Calibrated LightGBM (`isotonic`), registry name `ForeRoute-NERisk`
+- Locked Q26 9 half-star levels (`5.0 … 1.0`, cuts from `foreroute_ml.train.stars`, 5.0★ safest → 1.0★ highest risk)
+- Retrain when **PSI > 0.25** (`PSI_THRESHOLD_DEFAULT`) on any *active* input feature or the calibrated output probability (reference = training split)
 
 **Reports produced**
-- `reports/01_data_drift.html`
-- `reports/02_data_quality.html`
+- `reports/01_data_drift.html` (active features)
+- `reports/02_data_quality.html` (all 15 wire columns)
 - `reports/03_output_drift.html`
 - `reports/04_classification_performance.html`
+- `retrain_trigger.json` / `retrain_trigger.md`
 """))
 
 cells.append(md("""## 1. Setup
 
-If you are running this outside the project environment, install the ML dependencies first:
-
 ```bash
 pip install -r requirements.txt
+```
+
+Fast offline path (synthetic fixture + fitted sample model):
+
+```bash
+python -m foreroute_ml.monitor --sample --out generated/fr8_sample
 ```
 """))
 
@@ -53,219 +61,101 @@ cells.append(code("""from __future__ import annotations
 import warnings
 from pathlib import Path
 
-import mlflow
-import mlflow.pyfunc
-import numpy as np
-import pandas as pd
-from mlflow.tracking import MlflowClient
-from sklearn.model_selection import train_test_split
-
-from evidently import Dataset, DataDefinition, Report
-from evidently.core.datasets import BinaryClassification
-from evidently.presets import ClassificationPreset, DataDriftPreset, DataSummaryPreset
-
 warnings.filterwarnings("ignore")
 
-PROJECT = Path.cwd()
-TRACKING_URI = f"sqlite:///{PROJECT / 'mlflow.db'}"
-DATA = PROJECT / "data" / "boston_crash_dataset.csv"
-REPORTS_DIR = PROJECT / "reports"
-REPORTS_DIR.mkdir(exist_ok=True)
-
-FEATURE_COLS = [
-    "temperature", "precipitation_type", "precipitation_intensity",
-    "wind_speed", "visibility", "humidity", "dew_point",
-    "road_type", "segment_distance_m",
-    "lat", "lon", "hour_of_day", "day_of_week", "month",
-    "prior_year_crash_count",
-]
-NUMERIC = [c for c in FEATURE_COLS if c not in ("precipitation_type", "road_type")]
-CATEGORICAL = ["precipitation_type", "road_type"]
-CLASSIFICATION_THRESHOLD = 0.35
-"""))
-
-cells.append(md("""## 2. Load Production Model and Dataset
-
-The monitored model is the MLflow production alias `ForeRoute-BostonRisk@production`. It returns a positive-class probability for each road segment.
-"""))
-
-cells.append(code("""mlflow.set_tracking_uri(TRACKING_URI)
-client = MlflowClient()
-model_version = client.get_model_version_by_alias("ForeRoute-BostonRisk", "production")
-pyfunc_model = mlflow.pyfunc.load_model(f"runs:/{model_version.run_id}/model")
-pipe = pyfunc_model.unwrap_python_model().pipe
-
-df = pd.read_csv(DATA)
-X = df[FEATURE_COLS]
-y = df["label"].astype(int)
-
-print("model version:", model_version.version)
-print("run id:", model_version.run_id)
-print("rows:", len(df), "positive rate:", round(y.mean(), 3))
-"""))
-
-cells.append(md("""## 3. Reference and Current Windows
-
-For the assignment snapshot:
-
-- **Reference** = stratified training split from the Boston crash dataset.
-- **Current** = held-out stratified split, standing in for recent production traffic.
-
-In production, `current` would be replaced by the last 7 days of logged `/api/routes` segment-scoring payloads.
-"""))
-
-cells.append(code("""X_ref, X_cur, y_ref, y_cur = train_test_split(
-    X, y, test_size=0.20, random_state=42, stratify=y
+from foreroute_ml.monitor import (
+    ACTIVE_WIRE_FEATURES,
+    WIRE_IGNORED_V1,
+    evaluate_retrain_trigger,
+    run_ne_monitoring,
 )
+from foreroute_ml.monitor.config import PSI_THRESHOLD_DEFAULT
+from foreroute_ml.schema import WIRE_FEATURES
+from foreroute_ml.train.features import USE_HISTORY_V1
+from foreroute_ml.train.stars import V1_STAR_CUTS, V1_STAR_LEVELS
 
-ref_proba = pipe.predict_proba(X_ref)[:, 1]
-cur_proba = pipe.predict_proba(X_cur)[:, 1]
-ref_pred = (ref_proba >= CLASSIFICATION_THRESHOLD).astype(int)
-cur_pred = (cur_proba >= CLASSIFICATION_THRESHOLD).astype(int)
+PROJECT = Path.cwd()
+REPORTS_DIR = PROJECT / "generated" / "fr8_notebook"
+REPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
-reference = X_ref.copy()
-reference["label"] = y_ref.values
-reference["prediction_proba"] = ref_proba
-reference["prediction"] = ref_pred
-
-current = X_cur.copy()
-current["label"] = y_cur.values
-current["prediction_proba"] = cur_proba
-current["prediction"] = cur_pred
-
-print("reference rows:", len(reference), "current rows:", len(current))
-print("reference pred-positive rate:", round(reference["prediction"].mean(), 3))
-print("current pred-positive rate:", round(current["prediction"].mean(), 3))
+print("USE_HISTORY_V1 =", USE_HISTORY_V1)
+print("active features:", len(ACTIVE_WIRE_FEATURES), ACTIVE_WIRE_FEATURES)
+print("wire-ignored:", WIRE_IGNORED_V1)
+print("Q26 levels:", V1_STAR_LEVELS)
+print("Q26 cuts:", V1_STAR_CUTS)
+print("PSI threshold:", PSI_THRESHOLD_DEFAULT)
+print("wire columns:", len(WIRE_FEATURES))
 """))
 
-cells.append(md("""## 4. Evidently Dataset Definitions
+cells.append(md("""## 2. Sample monitoring run
 
-The typed `Dataset` definitions tell Evidently which columns are numerical features, categorical features, targets, prediction labels, and prediction probabilities.
+`--sample` builds the deterministic synthetic NE fixture, fits a small calibrated LightGBM matching the v1 feature flags, scores the training split as **reference** and the test split as **current**, then writes Evidently HTML plus the retrain-trigger artifacts.
 """))
 
-cells.append(code("""def make_drift_dataset(frame: pd.DataFrame) -> Dataset:
-    definition = DataDefinition(
-        numerical_columns=[c for c in NUMERIC if c in frame.columns],
-        categorical_columns=[c for c in CATEGORICAL if c in frame.columns],
-    )
-    return Dataset.from_pandas(frame, data_definition=definition)
-
-
-def make_classification_dataset(frame: pd.DataFrame) -> Dataset:
-    definition = DataDefinition(
-        numerical_columns=[c for c in NUMERIC if c in frame.columns] + ["prediction_proba"],
-        categorical_columns=[c for c in CATEGORICAL if c in frame.columns],
-        classification=[
-            BinaryClassification(
-                target="label",
-                prediction_labels="prediction",
-                prediction_probas="prediction_proba",
-                pos_label=1,
-            )
-        ],
-    )
-    return Dataset.from_pandas(frame, data_definition=definition)
-
-
-ref_features = make_drift_dataset(reference[FEATURE_COLS])
-cur_features = make_drift_dataset(current[FEATURE_COLS])
-ref_scored = make_classification_dataset(reference)
-cur_scored = make_classification_dataset(current)
+cells.append(code("""result = run_ne_monitoring(
+    sample=True,
+    out_dir=REPORTS_DIR,
+    psi_threshold=PSI_THRESHOLD_DEFAULT,
+    seed=42,
+)
+decision = result["decision"]
+print("trigger:", decision.trigger)
+print("breached:", decision.breached)
+print("output PSI:", round(decision.output_psi, 4))
+print("star TV:", decision.star_bucket_shift.get("total_variation"))
+for path in sorted(REPORTS_DIR.glob("*")):
+    print("wrote", path.name)
 """))
 
-cells.append(md("""## 5. Input Data Drift
+cells.append(md("""## 3. Inspect the retrain decision
 
-This checks covariate shift: whether `P(X)` changed between the reference and current windows. For ForeRoute, this catches seasonal weather shifts, changed road-type mix, changed geographic coverage, and feature-pipeline bugs.
+Active-feature PSI drives the trigger. `prior_year_crash_count` appears only in the wire-quality summary while `USE_HISTORY_V1` is false.
 """))
 
-cells.append(code("""report = Report([DataDriftPreset(columns=FEATURE_COLS)])
-snapshot = report.run(reference_data=ref_features, current_data=cur_features)
-out = REPORTS_DIR / "01_data_drift.html"
-snapshot.save_html(str(out))
-print("wrote", out)
-snapshot
+cells.append(code("""import json
+
+payload = json.loads((REPORTS_DIR / "retrain_trigger.json").read_text())
+print("active features counted:", len(payload["active_features"]))
+print("ignored:", payload["wire_ignored_features"])
+print("overall PSI (top 5):")
+for name, value in sorted(payload["overall_psi"].items(), key=lambda kv: -kv[1])[:5]:
+    print(f"  {name}: {value:.4f}")
+print("per-state triggers:")
+for state, block in payload["per_state"].items():
+    print(f"  {state}: trigger={block.get('trigger')} max_psi={block.get('max_psi')}")
 """))
 
-cells.append(md("""## 6. Data Quality and Anomaly Checks
+cells.append(md("""## 4. Full New England run
 
-Evidently summarizes nulls, ranges, duplicate rows, and schema issues. The custom checks below model the production boundary checks we would add before sending features to MLflow.
+After FR-6/FR-7 artifacts exist:
+
+```bash
+python -m foreroute_ml.monitor \\
+  --dataset generated/full/ne_training_dataset.parquet \\
+  --model generated/fr7/model.joblib \\
+  --out generated/fr8
+```
+
+Or via the backward-compatible entrypoint:
+
+```bash
+python regenerate_evidently_reports.py --sample
+python regenerate_evidently_reports.py --dataset … --model …
+# Boston legacy (unchanged default when no NE flags):
+python regenerate_evidently_reports.py
+```
 """))
 
-cells.append(code("""report = Report([DataSummaryPreset()])
-snapshot = report.run(reference_data=ref_features, current_data=cur_features)
-out = REPORTS_DIR / "02_data_quality.html"
-snapshot.save_html(str(out))
-print("wrote", out)
-"""))
+cells.append(md("""## 5. Operational policy
 
-cells.append(code("""def anomaly_checks(frame: pd.DataFrame) -> pd.DataFrame:
-    issues = pd.DataFrame(index=frame.index)
-    issues["temp_out_of_range"] = (frame["temperature"] < -50) | (frame["temperature"] > 60)
-    issues["humidity_out_of_range"] = (frame["humidity"] < 0) | (frame["humidity"] > 100)
-    issues["visibility_negative"] = frame["visibility"] < 0
-    issues["distance_non_positive"] = frame["segment_distance_m"] <= 0
-    issues["unknown_precipitation_type"] = ~frame["precipitation_type"].isin(
-        ["none", "rain", "snow", "sleet", "freezingRain"]
-    )
-    issues["unknown_road_type"] = ~frame["road_type"].isin(
-        ["highway", "arterial", "residential", "bridge", "tunnel", "mountain"]
-    )
-    issues["any"] = issues.any(axis=1)
-    return issues
+Nightly / weekly production job:
 
-
-ref_anomalies = anomaly_checks(reference)
-cur_anomalies = anomaly_checks(current)
-summary = pd.DataFrame({
-    "reference_count": ref_anomalies.drop(columns=["any"]).sum(),
-    "current_count": cur_anomalies.drop(columns=["any"]).sum(),
-})
-print("reference anomaly rate:", round(ref_anomalies["any"].mean(), 4))
-print("current anomaly rate:", round(cur_anomalies["any"].mean(), 4))
-summary
-"""))
-
-cells.append(md("""## 7. Model Output Drift
-
-This checks whether the model's probability distribution changed. Output drift can reveal label shift, seasonal risk changes, or feature plumbing regressions even before delayed crash labels arrive.
-"""))
-
-cells.append(code("""out_def = DataDefinition(numerical_columns=["prediction_proba"])
-out_ref = Dataset.from_pandas(reference[["prediction_proba"]], data_definition=out_def)
-out_cur = Dataset.from_pandas(current[["prediction_proba"]], data_definition=out_def)
-
-report = Report([DataDriftPreset(columns=["prediction_proba"])])
-snapshot = report.run(reference_data=out_ref, current_data=out_cur)
-out = REPORTS_DIR / "03_output_drift.html"
-snapshot.save_html(str(out))
-print("wrote", out)
-print("reference mean probability:", round(reference["prediction_proba"].mean(), 3))
-print("current mean probability:", round(current["prediction_proba"].mean(), 3))
-"""))
-
-cells.append(md("""## 8. Classification Performance Drift
-
-When labels are available, we monitor model outcome quality directly: confusion matrix, precision, recall, ROC-AUC, PR-AUC, and class-level performance.
-"""))
-
-cells.append(code("""report = Report([ClassificationPreset()])
-snapshot = report.run(reference_data=ref_scored, current_data=cur_scored)
-out = REPORTS_DIR / "04_classification_performance.html"
-snapshot.save_html(str(out))
-print("wrote", out)
-snapshot
-"""))
-
-cells.append(md("""## 9. Operational Policy
-
-Nightly production job:
-
-1. Read the last 7 days of scored segment payloads from API logs.
-2. Run the four reports in this notebook against the fixed training reference.
-3. Save HTML reports and emit scalar summaries to MLflow.
-4. Alert when feature or output PSI exceeds 0.25, or when backfilled PR-AUC/recall drops by at least 5 percentage points.
-
-Retraining happens quarterly by default, or sooner after sustained drift or confirmed performance decay.
+1. Read the last production window of scored segment payloads (or the held-out `test` split as a proxy).
+2. Compare against the fixed **training** reference (`split == train`).
+3. Compute PSI for every **active** wire feature and `prediction_proba`, overall and per state (ME, MA, CT, VT, RI).
+4. Emit `retrain_trigger.json` / `.md` and the four Evidently HTML reports.
+5. **Retrain** when any active-feature or output PSI exceeds `PSI_THRESHOLD_DEFAULT` (0.25). Wire-only ignored columns are reported for data quality but do not trip the rule.
+6. Review Q26 9 half-star bucket share shift alongside PSI (informational; not itself the trigger).
 """))
 
 notebook = {

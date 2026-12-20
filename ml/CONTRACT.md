@@ -204,7 +204,7 @@ Both non-ok reasons render as "Not enough data". **[open: Engineer]** whether in
 - Baseline: the current `ForeRoute-BostonRisk` re-scored on the same NE test set and on the Boston-only slice. The quoted 0.6506 is a random-split number and not comparable.
 - Targets from the plan: pooled AUC ≥ current model and ≥ 0.65 **[proposed]**; no state < 0.60 **[proposed]**; monotonic stars; 11% ± 5 points per level pooled **[proposed]**.
 - Every metric is reported for both labels (§2.4). `animal_class` is available for an optional sensitivity slice; official numbers include animal crashes.
-- Drift (ML-10): the Evidently reports regenerate on NE; the retrain trigger stays PSI > 0.25 on any feature, with the reference = training set.
+- Drift (ML-10 / FR-8): Evidently reports regenerate on NE via `foreroute_ml.monitor` (overall + per-state ME/MA/CT/VT/RI). **Retrain trigger:** PSI > 0.25 (`foreroute_ml.monitor.config.PSI_THRESHOLD_DEFAULT`) on any *active* wire feature or the calibrated output probability, reference = training split. With `USE_HISTORY_V1 = False`, `prior_year_crash_count` stays on the 15-column wire for data-quality summaries but is excluded from the retrain PSI rule. Q26 star-bucket share shift tracks all 9 half-star levels from `train/stars.py`. CLI: `python -m foreroute_ml.monitor --sample` (or `--dataset` / `--model`).
 
 ## 10. What the Engineer's API consumes and must carry (FR-9 alignment)
 From ML, at load time: the release bundle (§5).

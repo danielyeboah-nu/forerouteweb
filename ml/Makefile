@@ -9,7 +9,7 @@ BOSTON_DATA ?= $(CURDIR)/data/boston_crash_dataset.csv
 COMBINED_MODEL_NAME ?= ForeRoute-Combined
 COMBINED_DATA ?= $(CURDIR)/data/combined_segments.csv
 
-.PHONY: install test-ml ne-dataset-sample ne-dataset ne-train-sample train boston-data train-boston combine-data train-combined calibrate-thresholds explain evidently aadt mlflow-ui serve serve-boston serve-combined smoke clean
+.PHONY: install test-ml ne-dataset-sample ne-dataset ne-train-sample ne-monitor-sample train boston-data train-boston combine-data train-combined calibrate-thresholds explain evidently aadt mlflow-ui serve serve-boston serve-combined smoke clean
 
 install:
 	$(PIP) install -r requirements.txt
@@ -25,6 +25,9 @@ ne-dataset:
 
 ne-train-sample:
 	$(PY) -m foreroute_ml.train --sample
+
+ne-monitor-sample:
+	$(PY) -m foreroute_ml.monitor --sample
 
 train:
 	MLFLOW_TRACKING_URI=$(TRACKING_URI) $(PY) train.py
