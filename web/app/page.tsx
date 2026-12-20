@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import dynamic from "next/dynamic";
+import { BrandLogo } from "@/components/BrandLogo";
 import { SearchForm, type SearchPayload } from "@/components/SearchForm";
 import { RouteCard } from "@/components/RouteCard";
 import { RouteDetail } from "@/components/RouteDetail";
@@ -46,9 +47,12 @@ export default function HomePage() {
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-6 sm:py-10">
-      <header className="mb-6 flex flex-col gap-1">
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
-          ForeRoute <span className="text-slate-500">— know the road before you go</span>
+      <header className="mb-6 flex flex-col gap-2">
+        <h1 className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <BrandLogo surface="dark" height={32} priority className="-ml-2" />
+          <span className="text-base sm:text-lg font-medium text-slate-500">
+            know the road before you go
+          </span>
         </h1>
         <p className="text-slate-400 text-sm">
           Weather-aware routing. Rule-based risk scoring + MLflow-served hazard
