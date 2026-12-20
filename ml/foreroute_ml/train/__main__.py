@@ -29,6 +29,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--n-estimators", type=int, default=None)
     parser.add_argument("--save-mlflow", action="store_true")
     parser.add_argument("--interactions", action="store_true")
+    parser.add_argument("--shap-rows", type=int, default=2000, help="Uniform SHAP rows; targeted gate strata are added on top")
     args = parser.parse_args(argv)
     models = tuple(part.strip() for part in args.models.split(",") if part.strip())
     if args.sample:
@@ -60,6 +61,7 @@ def main(argv: list[str] | None = None) -> None:
             save_mlflow=args.save_mlflow,
             interactions=args.interactions or True,
             data_origin="dataset_file",
+            shap_rows=args.shap_rows,
         )
     gates = result["gates"]["gates"]
     print(f"[fr7] wrote {result['out_dir']}")

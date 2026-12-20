@@ -10,6 +10,7 @@ from .config import (
     NEGATIVE_COLLISION_M,
     NEGATIVE_JITTER_DEG,
     NEGATIVE_RATIO,
+    NEGATIVE_SNAP_MAX_M,
     STATES,
 )
 
@@ -77,8 +78,17 @@ def synthesize_negatives(
     radius_m: float = NEGATIVE_COLLISION_M,
     hours: float = NEGATIVE_COLLISION_HOURS,
     max_attempts_per_neg: int = 40,
+    road_index=None,
+    snap_max_m: float = NEGATIVE_SNAP_MAX_M,
+    batch: int = 50_000,
 ) -> pd.DataFrame:
-    """3:1 negatives per state × temporal_split stratum; never cross the temporal split."""
+    """3:1 negatives per state × temporal_split stratum; never cross the temporal split.
+
+    With a road index, each jittered candidate is projected onto its nearest
+    mapped segment (within snap_max_m) before the collision test, so negatives
+    sit on the same road network as crashes and road_type=unknown cannot
+    separate the classes. Candidates with no road in range are redrawn.
+    """
     rng = np.random.default_rng(seed)
     index = _CollisionIndex(collision_crashes, radius_m, hours)
     rows = []
@@ -93,39 +103,48 @@ def synthesize_negatives(
             t_min = pool["utc_ts"].min()
             t_max = pool["utc_ts"].max()
             span_ns = max(int((t_max - t_min).total_seconds() * 1e9), 1)
-            attempts = 0
-            made = 0
             src_lats = pool["lat"].to_numpy(dtype=float)
             src_lons = pool["lon"].to_numpy(dtype=float)
+            attempts = 0
+            made = 0
             while made < n_neg and attempts < n_neg * max_attempts_per_neg:
-                attempts += 1
-                j = int(rng.integers(0, len(pool)))
-                lat = float(src_lats[j] + rng.normal(0, jitter_deg))
-                lon = float(src_lons[j] + rng.normal(0, jitter_deg))
-                offset = int(rng.integers(0, span_ns))
-                utc_ts = t_min + pd.Timedelta(nanoseconds=offset)
-                if index.collides(lat, lon, utc_ts):
-                    continue
-                local_ts = utc_ts.tz_convert("America/New_York")
-                rows.append(
-                    {
-                        "crash_id": f"neg-{state}-{temporal}-{made}",
-                        "state": state,
-                        "lat": lat,
-                        "lon": lon,
-                        "utc_ts": utc_ts,
-                        "local_ts": local_ts,
-                        "crash_ts": utc_ts,
-                        "severity": "O",
-                        "animal_class": "none",
-                        "label_all": 0,
-                        "label_injury_plus": 0,
-                        "is_negative": True,
-                        "temporal_split": temporal,
-                        "in_state_bbox": True,
-                    }
-                )
-                made += 1
+                size = min(batch, max(n_neg - made, 1) * 2)
+                attempts += size
+                j = rng.integers(0, len(pool), size=size)
+                lat = src_lats[j] + rng.normal(0, jitter_deg, size=size)
+                lon = src_lons[j] + rng.normal(0, jitter_deg, size=size)
+                offsets = rng.integers(0, span_ns, size=size)
+                snap_m = np.full(size, np.nan)
+                if road_index is not None:
+                    lat, lon, snap_m, found = road_index.snap_many(lat, lon, snap_max_m)
+                else:
+                    found = np.ones(size, dtype=bool)
+                for k in np.flatnonzero(found):
+                    if made >= n_neg:
+                        break
+                    utc_ts = t_min + pd.Timedelta(nanoseconds=int(offsets[k]))
+                    if index.collides(float(lat[k]), float(lon[k]), utc_ts):
+                        continue
+                    rows.append(
+                        {
+                            "crash_id": f"neg-{state}-{temporal}-{made}",
+                            "state": state,
+                            "lat": float(lat[k]),
+                            "lon": float(lon[k]),
+                            "utc_ts": utc_ts,
+                            "local_ts": utc_ts.tz_convert("America/New_York"),
+                            "crash_ts": utc_ts,
+                            "severity": "O",
+                            "animal_class": "none",
+                            "label_all": 0,
+                            "label_injury_plus": 0,
+                            "is_negative": True,
+                            "temporal_split": temporal,
+                            "in_state_bbox": True,
+                            "negative_snap_m": float(snap_m[k]),
+                        }
+                    )
+                    made += 1
     if not rows:
         return positives.iloc[0:0].copy()
     return pd.DataFrame(rows)

@@ -12,6 +12,7 @@ ml/
 ├── tests/                         # pytest suite for foreroute_ml
 ├── CONTRACT.md                    # ML contract draft
 ├── DATASET_CARD.md                # filter log, labels, splits, enrichment sources
+├── reports/fr7_v2/                # lean FR-7 v2 NE metrics (model-card style)
 ├── audit/                         # reconciliation summaries (JSON/Markdown)
 ├── generated/                     # gitignored build outputs (Parquet)
 ├── data/                          # training + lookup artifacts
@@ -52,15 +53,18 @@ FR-7 training. `--sample` uses a deterministic fixture and writes reports under 
 python -m foreroute_ml.train --sample
 ```
 
-Full-scale invocation, after the road index and the enriched dataset exist:
+Full-scale invocation. Prefer per-state Geofabrik extracts and a sharded road index (lower peak memory):
 
 ```bash
-python -m foreroute_ml.roads --download ml/generated/osm/new-england-latest.osm.pbf --out ml/generated/roads/ne_roads.parquet
-python -m foreroute_ml.build --weather-source open-meteo --road-source osm --road-index ml/generated/roads/ne_roads.parquet
-python -m foreroute_ml.train --dataset ml/generated/full/ne_training_dataset.parquet
+# Place <state>-latest.osm.pbf files under ml/generated/osm/ (maine, massachusetts, …)
+python -m foreroute_ml.roads --pbf-dir ml/generated/osm --out ml/generated/roads/ne
+python -m foreroute_ml.build --weather-source open-meteo --road-source osm --road-index ml/generated/roads/ne
+python -m foreroute_ml.train --dataset ml/generated/full/ne_training_dataset.parquet --shap-rows 2000
 ```
 
-Open-Meteo and the Geofabrik PBF stay on disk under `ml/generated/`. `--weather-offline` reads the weather cache only. A road farther than 25 m from the index is `unknown`, not `arterial`.
+A single NE PBF still works (`--download` / `--pbf` → one parquet). Open-Meteo and Geofabrik artifacts stay under `ml/generated/`. `--weather-offline` reads the weather cache only. Visibility comes from the historical-forecast API (capped at 10 km); archive weather omits the null ERA5 visibility field. Negatives snap onto mapped OSM segments within 150 m. A point farther than 25 m from the index is `unknown`, not `arterial`.
+
+Real FR-7 v2 New England metrics (not the sample fixture) live under `ml/reports/fr7_v2/`. Gate 1 `prior_year_crash_count` corr ≈ −0.690 is pending a design pick; Gates 2–4 pass.
 
 ## Feature contract
 

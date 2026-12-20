@@ -2,10 +2,15 @@
 
 Repeated cell/hour pairs are served from a local Parquet cache. A failed or
 missing hour stays NaN; values are not invented. Visibility uses the contract
-default of 10 km only when that hour was returned and the sensor value is null.
+default of 10 km only when no visibility value exists for that hour.
+
+The ERA5 archive returns visibility as null (units "undefined") for every hour,
+so visibility comes from the historical-forecast API and is capped at 10 km,
+the OpenWeatherMap ceiling used at serve time.
 """
 from __future__ import annotations
 
+import re
 import time
 from datetime import date, timedelta
 from pathlib import Path
@@ -17,12 +22,13 @@ import requests
 from ..schema import PRECIP_TYPES, WEATHER_FEATURES
 
 ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
+VISIBILITY_URL = "https://historical-forecast-api.open-meteo.com/v1/forecast"
+VISIBILITY_CAP_KM = 10.0
 HOURLY_FIELDS = (
     "temperature_2m",
     "dew_point_2m",
     "relative_humidity_2m",
     "wind_speed_10m",
-    "visibility",
     "precipitation",
     "weather_code",
     "rain",
@@ -93,7 +99,7 @@ def map_hourly_frame(raw: pd.DataFrame) -> pd.DataFrame:
     """Open-Meteo hourly JSON table → wire columns.
 
     ``precipitation`` is already mm per hour (liquid-equivalent). Visibility
-    is meters → km, and a null visibility on a returned hour becomes 10 km.
+    is meters → km capped at 10 km; a null becomes the 10 km contract default.
     """
     if raw is None or raw.empty or "time" not in raw.columns:
         return pd.DataFrame(columns=["time", *WEATHER_FEATURES])
@@ -104,8 +110,7 @@ def map_hourly_frame(raw: pd.DataFrame) -> pd.DataFrame:
     out["humidity"] = pd.to_numeric(raw.get("relative_humidity_2m"), errors="coerce")
     out["wind_speed"] = pd.to_numeric(raw.get("wind_speed_10m"), errors="coerce")
     vis_m = pd.to_numeric(raw.get("visibility"), errors="coerce")
-    out["visibility"] = vis_m / 1000.0
-    out.loc[vis_m.isna(), "visibility"] = 10.0
+    out["visibility"] = visibility_km(vis_m)
     out["precipitation_intensity"] = pd.to_numeric(raw.get("precipitation"), errors="coerce")
     codes = pd.to_numeric(raw.get("weather_code"), errors="coerce")
     rain = pd.to_numeric(raw["rain"], errors="coerce") if "rain" in raw.columns else np.zeros(len(raw))
@@ -114,6 +119,11 @@ def map_hourly_frame(raw: pd.DataFrame) -> pd.DataFrame:
     # Wire order: temperature, precipitation_type, intensity, wind, visibility, humidity, dew_point.
     ordered = ["time", *WEATHER_FEATURES]
     return out[ordered]
+
+
+def visibility_km(vis_m) -> pd.Series:
+    km = pd.to_numeric(pd.Series(vis_m), errors="coerce") / 1000.0
+    return km.clip(upper=VISIBILITY_CAP_KM).fillna(VISIBILITY_CAP_KM)
 
 
 def month_chunks(start: date, end: date) -> list[tuple[date, date]]:
@@ -138,6 +148,40 @@ def _cache_path(cache_dir: Path, lat: float, lon: float, start: date, end: date)
     return cache_dir / name
 
 
+def _vis_cache_path(cache_dir: Path, lat: float, lon: float, start: date, end: date) -> Path:
+    return cache_dir / f"vis_v1_{lat:.4f}_{lon:.4f}_{start.isoformat()}_{end.isoformat()}.parquet"
+
+
+_CACHE_NAME = re.compile(r"^(om_v1|vis_v1)_(-?\d+\.\d{4})_(-?\d+\.\d{4})_(\d{4}-\d{2}-\d{2})_(\d{4}-\d{2}-\d{2})\.parquet$")
+
+
+class _CacheListing:
+    """(kind, lat, lon) → cached date ranges; scanned once, so overlapping files from earlier
+    builds can be stitched instead of refetching when a cell's date range shifts."""
+
+    def __init__(self, cache_dir: Path):
+        self.files: dict[tuple, list[tuple[date, date, Path]]] = {}
+        for path in cache_dir.glob("*.parquet"):
+            m = _CACHE_NAME.match(path.name)
+            if m:
+                self.add(m.group(1), float(m.group(2)), float(m.group(3)), date.fromisoformat(m.group(4)), date.fromisoformat(m.group(5)), path)
+
+    def add(self, kind: str, lat: float, lon: float, start: date, end: date, path: Path) -> None:
+        self.files.setdefault((kind, f"{lat:.4f}", f"{lon:.4f}"), []).append((start, end, path))
+
+    def cover(self, kind: str, lat: float, lon: float, start: date, end: date) -> pd.DataFrame | None:
+        hits = [(a, b, p) for a, b, p in self.files.get((kind, f"{lat:.4f}", f"{lon:.4f}"), []) if a <= end and b >= start]
+        days = set()
+        for a, b, _ in hits:
+            days.update(pd.date_range(max(a, start), min(b, end), freq="D").date)
+        if len(days) < (end - start).days + 1:
+            return None
+        frame = pd.concat([pd.read_parquet(p) for _, _, p in hits], ignore_index=True)
+        t = pd.to_datetime(frame["time"], utc=True)
+        keep = (t >= pd.Timestamp(start, tz="UTC")) & (t < pd.Timestamp(end, tz="UTC") + pd.Timedelta(days=1))
+        return frame.loc[keep].drop_duplicates("time").sort_values("time").reset_index(drop=True)
+
+
 def _sleep_default(seconds: float) -> None:
     time.sleep(seconds)
 
@@ -148,7 +192,7 @@ class OpenMeteoWeatherEnricher:
     name = "open-meteo"
     source = (
         "Open-Meteo archive (temperature_2m, dew_point_2m, relative_humidity_2m, "
-        "wind_speed_10m km/h, visibility m→km, precipitation mm/h, weather_code)"
+        "wind_speed_10m km/h, precipitation mm/h, weather_code) + historical-forecast visibility m→km"
     )
 
     def __init__(
@@ -161,8 +205,10 @@ class OpenMeteoWeatherEnricher:
         sleeper=None,
         max_attempts: int = DEFAULT_ATTEMPTS,
         timeout: float = 60.0,
+        visibility_url: str | None = VISIBILITY_URL,
     ):
         self.api_url = api_url or ARCHIVE_URL
+        self.visibility_url = visibility_url
         self.cache_dir = Path(cache_dir) if cache_dir else None
         self.grid_deg = float(grid_deg)
         self.cache_only = bool(cache_only)
@@ -172,6 +218,17 @@ class OpenMeteoWeatherEnricher:
         self.timeout = timeout
         self.fetch_errors: list[dict] = []
         self.http_calls = 0
+        self.quota_exhausted: dict | None = None
+        self.visibility_hours = {"observed": 0, "default_10km": 0}
+        self._listing: _CacheListing | None = None
+
+    def _cache(self) -> _CacheListing | None:
+        if self.cache_dir is None:
+            return None
+        if self._listing is None:
+            self.cache_dir.mkdir(parents=True, exist_ok=True)
+            self._listing = _CacheListing(self.cache_dir)
+        return self._listing
 
     def attach(self, df: pd.DataFrame) -> pd.DataFrame:
         out = df.copy()
@@ -234,29 +291,70 @@ class OpenMeteoWeatherEnricher:
         return pd.concat(frames, ignore_index=True)
 
     def _load_chunk(self, lat: float, lon: float, start: date, end: date) -> pd.DataFrame | None:
-        path = None
-        if self.cache_dir is not None:
-            self.cache_dir.mkdir(parents=True, exist_ok=True)
-            path = _cache_path(self.cache_dir, lat, lon, start, end)
-            if path.exists():
-                return pd.read_parquet(path)
+        frame = self._load_archive_chunk(lat, lon, start, end)
+        if frame is None or frame.empty or self.visibility_url is None:
+            return frame
+        vis = self.load_visibility(lat, lon, start, end)
+        frame = frame.copy()
+        times = pd.to_datetime(frame["time"], utc=True)
+        vis_m = (
+            pd.Series(np.nan, index=times)
+            if vis is None or vis.empty
+            else vis.set_index(pd.to_datetime(vis["time"], utc=True))["visibility_m"].reindex(times)
+        )
+        frame["visibility"] = visibility_km(vis_m.to_numpy()).to_numpy()
+        observed = int(np.isfinite(vis_m.to_numpy(dtype=float)).sum())
+        self.visibility_hours["observed"] += observed
+        self.visibility_hours["default_10km"] += len(frame) - observed
+        return frame
+
+    def load_visibility(self, lat: float, lon: float, start: date, end: date) -> pd.DataFrame | None:
+        listing = self._cache()
+        if listing is not None:
+            hit = listing.cover("vis_v1", lat, lon, start, end)
+            if hit is not None:
+                return hit
+        if self.cache_only or self.visibility_url is None:
+            return None
+        raw = self._fetch(lat, lon, start, end, url=self.visibility_url, fields=("visibility",))
+        if raw is None:
+            return None
+        out = pd.DataFrame({"time": pd.to_datetime(raw["time"], utc=True) if len(raw) else pd.Series(dtype="datetime64[ns, UTC]"),
+                            "visibility_m": pd.to_numeric(raw.get("visibility"), errors="coerce") if len(raw) else pd.Series(dtype=float)})
+        if listing is not None:
+            path = _vis_cache_path(self.cache_dir, lat, lon, start, end)
+            out.to_parquet(path, index=False)
+            listing.add("vis_v1", lat, lon, start, end, path)
+        return out
+
+    def _load_archive_chunk(self, lat: float, lon: float, start: date, end: date) -> pd.DataFrame | None:
+        listing = self._cache()
+        if listing is not None:
+            hit = listing.cover(f"om_{CACHE_SCHEMA}", lat, lon, start, end)
+            if hit is not None:
+                return hit
         if self.cache_only:
             return None
         raw = self._fetch(lat, lon, start, end)
         if raw is None:
             return None
         mapped = map_hourly_frame(raw)
-        if path is not None:
+        if listing is not None:
+            path = _cache_path(self.cache_dir, lat, lon, start, end)
             mapped.to_parquet(path, index=False)
+            listing.add(f"om_{CACHE_SCHEMA}", lat, lon, start, end, path)
         return mapped
 
-    def _fetch(self, lat: float, lon: float, start: date, end: date) -> pd.DataFrame | None:
+    def _fetch(self, lat: float, lon: float, start: date, end: date, *, url: str | None = None, fields=HOURLY_FIELDS) -> pd.DataFrame | None:
+        if self.quota_exhausted is not None:
+            self.fetch_errors.append({"lat": lat, "lon": lon, "start": start.isoformat(), "end": end.isoformat(), "error": "quota_exhausted"})
+            return None
         params = {
             "latitude": f"{lat:.4f}",
             "longitude": f"{lon:.4f}",
             "start_date": start.isoformat(),
             "end_date": end.isoformat(),
-            "hourly": ",".join(HOURLY_FIELDS),
+            "hourly": ",".join(fields),
             "wind_speed_unit": "kmh",
             "precipitation_unit": "mm",
             "timezone": "UTC",
@@ -267,7 +365,7 @@ class OpenMeteoWeatherEnricher:
             try:
                 self.http_calls += 1
                 response = session.get(
-                    self.api_url,
+                    url or self.api_url,
                     params=params,
                     timeout=self.timeout,
                     headers={"User-Agent": "foreroute-ne-dataset/0.3"},
@@ -282,6 +380,15 @@ class OpenMeteoWeatherEnricher:
                 if not hourly.get("time"):
                     return pd.DataFrame()
                 return pd.DataFrame(hourly)
+            if response.status_code == 429 and _quota_reason(response):
+                # Daily/hourly caps do not clear within a backoff; stop instead of looping.
+                self.quota_exhausted = {
+                    "status": 429,
+                    "reason": _quota_reason(response),
+                    "headers": {k: v for k, v in response.headers.items() if k.lower().startswith(("x-ratelimit", "retry-after"))},
+                }
+                last_error = f"HTTP 429 {self.quota_exhausted['reason']}"
+                break
             if response.status_code == 429 or response.status_code >= 500:
                 retry_after = response.headers.get("Retry-After")
                 try:
@@ -298,3 +405,11 @@ class OpenMeteoWeatherEnricher:
         )
         return None
 
+
+
+def _quota_reason(response) -> str | None:
+    try:
+        reason = str(response.json().get("reason", ""))
+    except ValueError:
+        return None
+    return reason if ("Daily" in reason or "Hourly" in reason) else None

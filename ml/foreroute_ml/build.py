@@ -142,10 +142,12 @@ def run_build(
     model_positives = positives[positives["temporal_split"].isin(["train", "test"])].copy()
 
     print("[4/7] synthesizing negatives" if not skip_negatives else "[4/7] skipping negatives", flush=True)
+    rd = get_road_enricher(road, index_path=road_index)
     if skip_negatives:
         negatives = model_positives.iloc[0:0].copy()
     else:
-        negatives = synthesize_negatives(model_positives, positives, seed=seed)
+        snap_index = getattr(rd, "index", None)
+        negatives = synthesize_negatives(model_positives, positives, seed=seed, road_index=snap_index)
         if len(negatives):
             negatives = assign_splits(negatives)
 
@@ -166,7 +168,6 @@ def run_build(
         cache_only=weather_offline,
         grid_deg=weather_grid_deg,
     )
-    rd = get_road_enricher(road, index_path=road_index)
     combined = wx.attach(combined)
     combined = rd.attach(combined)
     combined["hour_of_day"] = combined["local_ts"].dt.hour.astype("Int64")

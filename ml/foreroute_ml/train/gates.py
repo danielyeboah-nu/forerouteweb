@@ -89,7 +89,7 @@ def tree_shap_matrix(pipeline, frame: pd.DataFrame, *, max_rows: int, seed: int)
     pre = pipeline.named_steps["pre"]
     clf = pipeline.named_steps["clf"]
     wire = frame.loc[:, list(WIRE_FEATURES)]
-    if len(wire) > max_rows:
+    if max_rows is not None and len(wire) > max_rows:
         rng = np.random.default_rng(seed)
         take = np.sort(rng.choice(len(wire), size=max_rows, replace=False))
         wire = wire.iloc[take]
@@ -107,8 +107,10 @@ def tree_shap_matrix(pipeline, frame: pd.DataFrame, *, max_rows: int, seed: int)
     return frame.reset_index(drop=True), names, matrix, shap_values
 
 
-def gate_global(names, matrix, shap_values) -> dict:
-    mean_abs = np.mean(np.abs(shap_values), axis=0)
+def gate_global(names, matrix, shap_values, uniform=None) -> dict:
+    """Shares use the uniform rows only (targeted strata would skew them); direction checks use every row."""
+    uniform = np.ones(len(shap_values), bool) if uniform is None else np.asarray(uniform, bool)
+    mean_abs = np.mean(np.abs(shap_values[uniform]), axis=0)
     total = float(mean_abs.sum()) + 1e-12
     lookup = 0.0
     for name, value in zip(names, mean_abs):
@@ -140,9 +142,77 @@ def gate_global(names, matrix, shap_values) -> dict:
         "lookup_share": lookup_share,
         "dynamic_share": 1.0 - lookup_share,
         "lookup_share_limit": 0.90,
+        "share_rows": int(uniform.sum()),
+        "direction_rows": int(len(shap_values)),
         "directional": groups,
         "ranking_top": ranking[:15],
     }
+
+
+SHAP_STRATA_CAP = 300
+SHAP_BORDER_CAP_PER_SIDE = 60
+
+
+def _border_masks(frame: pd.DataFrame, border_deg: float) -> dict:
+    from scipy.spatial import cKDTree
+
+    xy = frame[["lat", "lon"]].to_numpy(dtype=float)
+    state = frame["state"].astype(str).to_numpy()
+    present = [s for s in MODEL_STATES if np.any(state == s)]
+    masks = {}
+    for i, left in enumerate(present):
+        for right in present[i + 1 :]:
+            a, b = np.flatnonzero(state == left), np.flatnonzero(state == right)
+            near_a = np.isfinite(cKDTree(xy[b]).query(xy[a], distance_upper_bound=border_deg)[0])
+            near_b = np.isfinite(cKDTree(xy[a]).query(xy[b], distance_upper_bound=border_deg)[0])
+            if near_a.any() and near_b.any():
+                masks[f"{left}|{right}"] = (a[near_a], b[near_b])
+    return masks
+
+
+def stratified_shap_sample(frame: pd.DataFrame, derived, *, n_random: int, seed: int, border_deg: float = 0.08):
+    """Uniform rows for global shares, plus targeted strata so every gate has rows to score:
+    bridge-freeze and freezing-precip rows (gate 1), both sides of each state border (gate 2),
+    and rain / snow-or-freezing slices (gate 3)."""
+    rng = np.random.default_rng(seed)
+    frame = frame.reset_index(drop=True)
+    n = len(frame)
+    chosen = np.zeros(n, bool)
+    uniform_idx = rng.choice(n, size=min(n_random, n), replace=False)
+    chosen[uniform_idx] = True
+    feats = derived.transform(frame.loc[:, list(WIRE_FEATURES)])
+    ptype = frame["precipitation_type"].astype(str).to_numpy()
+    road = frame["road_type"].astype(str).to_numpy()
+
+    def flag(col, fallback):
+        return feats[col].to_numpy(dtype=float) == 1 if col in feats.columns else fallback
+
+    strata = {
+        "bridge_freeze": flag("bridge_freeze_risk", np.zeros(n, bool)),
+        "bridge": road == "bridge",
+        "freezing_precip": flag("freeze_precip_risk", np.zeros(n, bool)) | np.isin(ptype, ["snow", "sleet", "freezingRain"]),
+        "rain": ptype == "rain",
+    }
+    report = {}
+
+    def take(pool, cap):
+        pool = pool[~chosen[pool]]
+        if len(pool):
+            chosen[rng.choice(pool, size=min(cap, len(pool)), replace=False)] = True
+
+    for name, mask in strata.items():
+        take(np.flatnonzero(mask), SHAP_STRATA_CAP)
+        report[name] = {"available": int(mask.sum()), "in_sample": int((mask & chosen).sum())}
+    for pair, (a, b) in _border_masks(frame, border_deg).items():
+        take(a, SHAP_BORDER_CAP_PER_SIDE)
+        take(b, SHAP_BORDER_CAP_PER_SIDE)
+        report[f"border_{pair}"] = {"available": [int(len(a)), int(len(b))], "in_sample": [int(chosen[a].sum()), int(chosen[b].sum())]}
+    idx = np.flatnonzero(chosen)
+    out = frame.iloc[idx].copy()
+    out["_shap_uniform"] = np.isin(idx, uniform_idx)
+    report["rows"] = int(len(out))
+    report["uniform_rows"] = int(out["_shap_uniform"].sum())
+    return out, report
 
 
 def border_discontinuity(lat, lon, state, geo_shap, *, border_deg: float = 0.08, min_side: int = 8) -> dict:

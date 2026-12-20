@@ -94,4 +94,5 @@ def slice_metrics(frame, y, p) -> dict:
         for road in sorted(set(roads)):
             mask = roads == road
             report["by_road_class"][road] = binary_metrics(y[mask], p[mask])
+        report["on_road"] = binary_metrics(y[roads != "unknown"], p[roads != "unknown"])
     return report

@@ -5,11 +5,11 @@ import numpy as np
 
 SAMPLE_COMMAND = "python -m foreroute_ml.train --sample"
 FULL_SCALE_COMMANDS = (
-    "python -m foreroute_ml.roads --download ml/generated/osm/new-england-latest.osm.pbf "
-    "--out ml/generated/roads/ne_roads.parquet",
+    "python -m foreroute_ml.roads --pbf-dir ml/generated/osm --out ml/generated/roads/ne",
     "python -m foreroute_ml.build --weather-source open-meteo --road-source osm "
-    "--road-index ml/generated/roads/ne_roads.parquet",
-    "python -m foreroute_ml.train --dataset ml/generated/full/ne_training_dataset.parquet",
+    "--road-index ml/generated/roads/ne",
+    "python -m foreroute_ml.train --dataset ml/generated/full/ne_training_dataset.parquet "
+    "--shap-rows 2000",
 )
 
 

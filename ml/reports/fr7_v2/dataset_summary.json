@@ -1,0 +1,263 @@
+{
+  "rows": 277580,
+  "positives": 69395,
+  "negatives": 208185,
+  "by_split": {
+    "test": 25151,
+    "test_in_block": 110729,
+    "train": 115391,
+    "train_holdout": 26309
+  },
+  "by_split_label": {
+    "test|0": 18862,
+    "test|1": 6289,
+    "test_in_block|0": 83048,
+    "test_in_block|1": 27681,
+    "train|0": 86567,
+    "train|1": 28824,
+    "train_holdout|0": 19708,
+    "train_holdout|1": 6601
+  },
+  "by_state": {
+    "CT": 94160,
+    "MA": 119884,
+    "ME": 31432,
+    "RI": 25512,
+    "VT": 6592
+  },
+  "by_state_split": {
+    "CT|test": 9744,
+    "CT|test_in_block": 36372,
+    "CT|train": 37732,
+    "CT|train_holdout": 10312,
+    "MA|test": 9469,
+    "MA|test_in_block": 49415,
+    "MA|train": 51031,
+    "MA|train_holdout": 9969,
+    "ME|test": 3247,
+    "ME|test_in_block": 11541,
+    "ME|train": 13141,
+    "ME|train_holdout": 3503,
+    "RI|test": 1713,
+    "RI|test_in_block": 11023,
+    "RI|train": 11094,
+    "RI|train_holdout": 1682,
+    "VT|test": 978,
+    "VT|test_in_block": 2378,
+    "VT|train": 2393,
+    "VT|train_holdout": 843
+  },
+  "by_window": {
+    "test_spring_2025": 41380,
+    "test_summer_2025": 46108,
+    "test_winter_2025": 48392,
+    "train_fall_2024": 52180,
+    "train_summer_2023": 47152,
+    "train_winter_2023": 42368
+  },
+  "weather_windows": {
+    "train_winter_2023": {
+      "rows": 42368,
+      "http_calls": 306,
+      "temperature_non_null": 1.0,
+      "visibility_lt_10km_pct": 1.997,
+      "seconds": 333.3
+    },
+    "train_summer_2023": {
+      "rows": 47152,
+      "http_calls": 289,
+      "temperature_non_null": 1.0,
+      "visibility_lt_10km_pct": 8.634,
+      "seconds": 315.2
+    },
+    "train_fall_2024": {
+      "rows": 52180,
+      "http_calls": 312,
+      "temperature_non_null": 1.0,
+      "visibility_lt_10km_pct": 7.465,
+      "seconds": 340.4
+    },
+    "test_winter_2025": {
+      "rows": 48392,
+      "http_calls": 336,
+      "temperature_non_null": 1.0,
+      "visibility_lt_10km_pct": 5.96,
+      "seconds": 626.3
+    },
+    "test_spring_2025": {
+      "rows": 41380,
+      "http_calls": 273,
+      "temperature_non_null": 1.0,
+      "visibility_lt_10km_pct": 11.914,
+      "seconds": 505.6
+    },
+    "test_summer_2025": {
+      "rows": 46108,
+      "http_calls": 341,
+      "temperature_non_null": 1.0,
+      "visibility_lt_10km_pct": 2.416,
+      "seconds": 371.9
+    }
+  },
+  "weather_http_calls": 1857,
+  "weather_rate_limit_cost": 1855.0,
+  "weather_fetch_error_count": 0,
+  "weather_fetch_errors_sample": [],
+  "weather_quota_exhausted": null,
+  "weather_non_null_pct": {
+    "temperature": 100.0,
+    "precipitation_type": 100.0,
+    "precipitation_intensity": 100.0,
+    "wind_speed": 100.0,
+    "visibility": 100.0,
+    "humidity": 100.0,
+    "dew_point": 100.0
+  },
+  "visibility_hours_attached": {
+    "observed": 1405008,
+    "default_10km": 0
+  },
+  "visibility_km_quantiles": {
+    "0.01": 0.2,
+    "0.05": 5.7,
+    "0.1": 10.0,
+    "0.25": 10.0,
+    "0.5": 10.0
+  },
+  "visibility_lt_10km_pct": 6.391,
+  "visibility_lt_1km_pct": 2.4047,
+  "precipitation_type_counts": {
+    "none": 230597,
+    "rain": 40587,
+    "snow": 6396
+  },
+  "road_type_counts": {
+    "residential": 116884,
+    "arterial": 96177,
+    "highway": 52276,
+    "bridge": 10498,
+    "tunnel": 1430,
+    "unknown": 315
+  },
+  "road_unknown_pct": 0.1135,
+  "road_unknown_pct_positives": 0.4539,
+  "road_unknown_pct_negatives": 0.0,
+  "road_type_pct_by_label": {
+    "0": {
+      "arterial": 30.346,
+      "bridge": 3.462,
+      "highway": 17.474,
+      "residential": 48.187,
+      "tunnel": 0.53,
+      "unknown": 0.0
+    },
+    "1": {
+      "arterial": 47.555,
+      "bridge": 4.741,
+      "highway": 22.909,
+      "residential": 23.871,
+      "tunnel": 0.47,
+      "unknown": 0.454
+    }
+  },
+  "road_unknown_pct_by_state": {
+    "CT": 0.0828,
+    "MA": 0.0075,
+    "ME": 0.0032,
+    "RI": 0.8271,
+    "VT": 0.2427
+  },
+  "negative_snap_m_quantiles": {
+    "0.5": 11.98,
+    "0.9": 40.06,
+    "0.95": 52.46,
+    "0.99": 82.13,
+    "1.0": 149.95
+  },
+  "road_index": {
+    "CT": {
+      "lat0": 41.52965254098783,
+      "threshold_m": 25.0,
+      "schema": 2,
+      "rows": 3503824,
+      "bbox": [
+        40.9879272,
+        -73.7289765,
+        42.090669,
+        -71.626869
+      ],
+      "state": "CT",
+      "source": "connecticut-latest.osm.pbf"
+    },
+    "MA": {
+      "lat0": 42.23447025888339,
+      "threshold_m": 25.0,
+      "schema": 2,
+      "rows": 5958587,
+      "bbox": [
+        41.2401806,
+        -73.508404,
+        42.899122,
+        -69.936567
+      ],
+      "state": "MA",
+      "source": "massachusetts-latest.osm.pbf"
+    },
+    "ME": {
+      "lat0": 44.44240174597441,
+      "threshold_m": 25.0,
+      "schema": 2,
+      "rows": 2221214,
+      "bbox": [
+        42.9760903,
+        -71.1286452,
+        47.4879931,
+        -66.9002588
+      ],
+      "state": "ME",
+      "source": "maine-latest.osm.pbf"
+    },
+    "NH": {
+      "lat0": 43.3068665867468,
+      "threshold_m": 25.0,
+      "schema": 2,
+      "rows": 2374925,
+      "bbox": [
+        42.6737377,
+        -72.5666923,
+        45.2932011,
+        -70.6115591
+      ],
+      "state": "NH",
+      "source": "new-hampshire-latest.osm.pbf"
+    },
+    "RI": {
+      "lat0": 41.68625011325819,
+      "threshold_m": 25.0,
+      "schema": 2,
+      "rows": 787296,
+      "bbox": [
+        41.1488574,
+        -71.8619475,
+        42.035139,
+        -71.1029644
+      ],
+      "state": "RI",
+      "source": "rhode-island-latest.osm.pbf"
+    },
+    "VT": {
+      "lat0": 43.99800462470953,
+      "threshold_m": 25.0,
+      "schema": 2,
+      "rows": 1519447,
+      "bbox": [
+        42.6640725,
+        -73.426303,
+        45.1024857,
+        -71.463236
+      ],
+      "state": "VT",
+      "source": "vermont-latest.osm.pbf"
+    }
+  }
+}

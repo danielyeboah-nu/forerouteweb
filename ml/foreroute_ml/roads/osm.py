@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import xml.etree.ElementTree as ET
+import gc
 from pathlib import Path
 
 import pandas as pd
@@ -13,6 +14,15 @@ from .taxonomy import classify_tags
 
 # Geofabrik New England extract: CT, MA, ME, NH, RI, VT.
 GEOFABRIK_NE_URL = "https://download.geofabrik.de/north-america/us/new-england-latest.osm.pbf"
+GEOFABRIK_STATE_URL = "https://download.geofabrik.de/north-america/us/{slug}-latest.osm.pbf"
+STATE_SLUGS = {
+    "ME": "maine",
+    "MA": "massachusetts",
+    "CT": "connecticut",
+    "VT": "vermont",
+    "RI": "rhode-island",
+    "NH": "new-hampshire",
+}
 NE_LAT = (40.95, 47.50)
 NE_LON = (-73.80, -66.90)
 COVERED_STATES = ROAD_INDEX_STATES
@@ -122,3 +132,22 @@ def build_index_from_source(source: str | Path) -> RoadClassIndex:
     else:
         segments = segments_from_osm_xml(path)
     return RoadClassIndex.from_segments(segments)
+
+
+def build_state_shards(pbf_dir: str | Path, out_dir: str | Path, states=COVERED_STATES, log=print) -> dict:
+    """One Geofabrik state extract at a time into per-state shards, so peak memory is one state."""
+    pbf_dir, out_dir = Path(pbf_dir), Path(out_dir)
+    built = {}
+    for state in states:
+        pbf = pbf_dir / f"{STATE_SLUGS[state]}-latest.osm.pbf"
+        if not pbf.exists():
+            log(f"[roads] {state}: missing {pbf}, skipped")
+            continue
+        segments = segments_from_pbf(pbf)
+        index = RoadClassIndex.from_segments(segments)
+        index.save(out_dir / f"{state}.parquet", state=state, source=pbf.name)
+        built[state] = int(len(index.segments))
+        log(f"[roads] {state}: {built[state]:,} segments")
+        del segments, index
+        gc.collect()
+    return built

@@ -6,8 +6,10 @@ from typing import Protocol
 
 import pandas as pd
 
-from ..roads import RoadClassIndex
+from ..roads import RoadClassIndex, ShardedRoadIndex
 from ..schema import ROAD_UNKNOWN
+
+RoadIndex = RoadClassIndex | ShardedRoadIndex
 
 
 class RoadClassEnricher(Protocol):
@@ -59,7 +61,7 @@ class OsmRoadClassEnricher:
         "bridge/tunnel override; unknown beyond 25 m"
     )
 
-    def __init__(self, index: RoadClassIndex | None = None, index_path: str | Path | None = None):
+    def __init__(self, index: RoadIndex | None = None, index_path: str | Path | None = None):
         if index is None:
             if not index_path:
                 raise FileNotFoundError(
@@ -79,7 +81,7 @@ class OsmRoadClassEnricher:
 def get_road_enricher(
     name: str = "stub",
     *,
-    index: RoadClassIndex | None = None,
+    index: RoadIndex | None = None,
     index_path: str | Path | None = None,
 ) -> RoadClassEnricher:
     kind = normalize_road_source(name)

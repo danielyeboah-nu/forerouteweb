@@ -61,7 +61,7 @@ class _Session:
 
     def get(self, url, params=None, timeout=None, headers=None):
         self.calls += 1
-        return self.handler(params, self.calls)
+        return self.handler(dict(params or {}, _url=url), self.calls)
 
 
 def _samples():
@@ -145,7 +145,7 @@ def test_grid_cache_and_no_invented_misses(tmp_path):
     session = _Session(lambda params, call: _Response(200, _payload(params)))
     enricher = get_weather_enricher("open-meteo", cache_dir=tmp_path, session=session, grid_deg=0.1)
     first = enricher.attach(_samples())
-    assert session.calls == 1
+    assert session.calls == 2  # archive + historical-forecast visibility
     assert set(np.round(snap_grid([42.01, 42.09], [-71.06, -71.02], 0.1)[0], 4)) == {42.05}
     assert first["precipitation_type"].tolist() == ["freezingRain", "freezingRain"]
     assert first["visibility"].tolist() == [4.0, 4.0]
@@ -182,7 +182,7 @@ def test_retry_then_success_and_hard_failure(tmp_path):
     enricher = get_weather_enricher("open-meteo", cache_dir=tmp_path / "a", session=session, grid_deg=0.1)
     enricher.sleeper = sleeps.append
     out = enricher.attach(_samples().iloc[:1])
-    assert session.calls == 3
+    assert session.calls == 4
     assert sleeps == [0.0, 0.0]
     assert out.loc[0, "precipitation_type"] == "freezingRain"
 
@@ -210,3 +210,31 @@ def test_month_chunks_and_source_aliases():
     assert get_weather_enricher("null").name == "stub"
     with pytest.raises(ValueError):
         normalize_weather_source("tilequery")
+
+
+def test_visibility_from_historical_forecast_capped(tmp_path):
+    def handler(params, call):
+        n = len(_payload(params)["hourly"]["time"])
+        if "forecast" in params.get("_url", ""):
+            return _Response(200, _payload(params, visibility=[700.0] + [46000.0] * (n - 1)))
+        return _Response(200, _payload(params, visibility=[None] * n))
+
+    session = _Session(handler)
+    enricher = get_weather_enricher("open-meteo", cache_dir=tmp_path, session=session, grid_deg=0.1)
+    out = enricher.attach(_samples())
+    assert out["visibility"].max() <= 10.0
+    assert enricher.visibility_hours["observed"] > 0
+    assert set(np.round(out["visibility"], 3)) <= {0.7, 10.0}
+
+
+def test_daily_quota_stops_fetching(tmp_path):
+    def handler(params, call):
+        return _Response(429, {"error": True, "reason": "Daily API request limit exceeded. Please try again tomorrow."})
+
+    session = _Session(handler)
+    enricher = get_weather_enricher("open-meteo", cache_dir=tmp_path, session=session, grid_deg=0.1)
+    enricher.sleeper = lambda _s: None
+    out = enricher.attach(_samples())
+    assert session.calls == 1
+    assert enricher.quota_exhausted["status"] == 429
+    assert out["temperature"].isna().all()

@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Status | Built 2026-12-13 (FR-6 / ML-4 + ML-5). |
+| Status | FR-6 dataset + FR-7 v2 training pipeline (snapped negatives, forecast visibility, sharded roads, stratified SHAP). |
 | Source | `forerouteweb` `main` at PR #3 `d54d125` (timestamp UTC fix + wildlife mapping). Counts reconcile to PR #1 `e841c8c` row totals. |
-| Reproduce | From `ml/`: `python -m foreroute_ml.build --sample` or `python -m foreroute_ml.build`. Requires Git LFS Parquets under `data/new_england/`. |
-| Outputs | Written to `ml/generated/` (gitignored). Small JSON/Markdown summaries also under `ml/audit/`. |
+| Reproduce | From `ml/`: `python -m foreroute_ml.build --sample` or full build with `--road-index` pointing at a parquet or shard dir. Requires Git LFS Parquets under `data/new_england/`. |
+| Outputs | Written to `ml/generated/` (gitignored). Lean FR-7 v2 metrics under `ml/reports/fr7_v2/`. Audit summaries under `ml/audit/`. |
 
 Decided 2026-12-06: primary label = all crashes; injury-or-worse alongside. Animal crashes stay in. Coverage and time-basis rules are in `CONTRACT.md`.
 
@@ -58,10 +58,14 @@ Negatives synthesized: 3,400,143. Seed: 42.
 
 | Feature group | Bulk training source | Offline default |
 |---|---|---|
-| Weather (7 fields) | Open-Meteo Historical Weather API, grid-cached (`--weather-source open-meteo`) | `--weather-source stub` leaves columns missing |
-| Road class | Shared OSM Geofabrik index, 25 m lookup (`--road-source osm --road-index ...`) | `--road-source stub` sets `road_type=unknown` |
+| Weather (7 fields) | Open-Meteo archive (no visibility field) + historical-forecast visibility (capped 10 km), grid-cached (`--weather-source open-meteo`) | `--weather-source stub` leaves columns missing |
+| Road class | Shared OSM Geofabrik index (single parquet or per-state shards), 25 m lookup (`--road-source osm --road-index ...`) | `--road-source stub` sets `road_type=unknown` |
 
-`--weather-source stub --road-source stub` is the offline path. `--weather-offline` reads the Open-Meteo Parquet cache and does not call the network. Lookups with no cached hour stay missing. A point more than 25 m from a mapped road is `unknown`.
+`--weather-source stub --road-source stub` is the offline path. `--weather-offline` reads the Open-Meteo Parquet cache and does not call the network. Lookups with no cached hour stay missing. Fog WMO codes 45/48 map to `precipitation_type=none` (visibility carries fog). Negatives are snapped onto mapped OSM segments within 150 m before the collision test. A point more than 25 m from a mapped road is `unknown`.
+
+## FR-7 v2 metrics
+
+See `ml/reports/fr7_v2/` (`benchmark.md`, `shap_gates.md`, `before_after.md`, `dataset_summary.json`). Gate 1 fails on `prior_year_crash_count` direction (corr ≈ −0.690); design pick pending. Gates 2–4 pass.
 
 ## `prior_year_crash_count`
 
@@ -69,6 +73,5 @@ Cell-based 0.001° grid, 3×3 neighborhood, window `[t − L − 365d, t − L)`
 
 ## Still deferred (later FR / open Qs)
 
-- Full-scale Open-Meteo fetch budget and the Geofabrik PBF materialization (both gitignored; commands in `ml/README.md`).
-- Stratified weather/road subsample sizing once the live enrichers run at full scale.
+- Gate 1 history-feature design pick after `prior_year_crash_count` SHAP corr ≈ −0.690 on the v2 NE run.
 - Q26 star-threshold method. The pluggable interface is in `foreroute_ml/calibration.py`.

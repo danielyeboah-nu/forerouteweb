@@ -136,3 +136,19 @@ def test_pbf_roundtrip(tmp_path):
     writer.close()
     segments = segments_from_pbf(path)
     assert segments["road_type"].tolist() == ["bridge"]
+
+
+def test_sharded_index_matches_single_index_across_border(tmp_path):
+    from foreroute_ml.roads.index import ShardedRoadIndex
+
+    a = pd.DataFrame({"lat1": [42.0], "lon1": [-71.5], "lat2": [42.0], "lon2": [-71.0], "road_type": ["residential"]})
+    b = pd.DataFrame({"lat1": [42.0001], "lon1": [-71.2], "lat2": [42.0001], "lon2": [-70.5], "road_type": ["highway"]})
+    RoadClassIndex.from_segments(a).save(tmp_path / "AA.parquet")
+    RoadClassIndex.from_segments(b).save(tmp_path / "BB.parquet")
+    sharded = RoadClassIndex.load(tmp_path)
+    assert isinstance(sharded, ShardedRoadIndex)
+    single = RoadClassIndex.from_segments(pd.concat([a, b], ignore_index=True))
+    lat, lon = [42.0, 42.0, 42.0, 42.01], [-71.4, -71.1, -70.6, -71.1]
+    assert sharded.lookup_many(lat, lon).tolist() == single.lookup_many(lat, lon).tolist() == ["residential", "highway", "highway", "unknown"]
+    slat, slon, dist, found = sharded.snap_many([42.0009], [-71.4], 150.0)
+    assert found.all() and abs(slat[0] - 42.0) < 1e-6 and dist[0] < 150

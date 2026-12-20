@@ -97,17 +97,12 @@ jobs:
         run: python -m pip install -r ml/requirements.txt
       - name: Pytest
         working-directory: ml
-        run: python -m pytest -q --tb=line
+        run: python -m pytest -q tests test_new_england_sources.py --tb=line
       - name: Confirm New England tree present in repo (not in images)
         run: |
           test -f ml/data/new_england/README.md
           test -d ml/data/new_england/normalized
           test -d ml/data/new_england/raw
-      - name: Install unit-test dependencies
-        run: pip install -r ml/requirements.txt 'pytest==9.2.0'
-      - name: Run ML unit tests
-        working-directory: ml
-        run: python -m pytest -q tests test_new_england_sources.py
 
   contracts:
     name: Contract examples and drift

@@ -12,7 +12,16 @@ from ..config import GENERATED_DIR
 from ..schema import WIRE_FEATURES
 from .calibrate import CalibratedModel, select_calibrator
 from .features import ABLATION_VARIANTS
-from .gates import border_discontinuity, gate_global, gate_parity, gate_stability, geo_shap_sum, lat_lon_guardrail, tree_shap_matrix
+from .gates import (
+    border_discontinuity,
+    gate_global,
+    gate_parity,
+    gate_stability,
+    geo_shap_sum,
+    lat_lon_guardrail,
+    stratified_shap_sample,
+    tree_shap_matrix,
+)
 from .metrics import binary_metrics, slice_metrics
 from .models import available_model_names, is_tree_model, make_estimator, make_pipeline
 from .reports import FULL_SCALE_COMMANDS, SAMPLE_COMMAND, benchmark_markdown, gates_markdown, jsonable
@@ -108,7 +117,7 @@ def run_experiment(
     save_mlflow: bool = False,
     interactions: bool = False,
     data_origin: str = "dataset_file",
-    shap_rows: int = 120,
+    shap_rows: int = 2000,
 ) -> dict:
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -213,10 +222,11 @@ def run_experiment(
         explained_name = "lightgbm"
         explained_pipe = ablation_pipes["full_with_lat_lon"]
 
-    shap_frame, shap_names, shap_matrix, shap_values = tree_shap_matrix(
-        explained_pipe, parts["test"], max_rows=shap_rows, seed=seed
+    shap_input, shap_strata = stratified_shap_sample(
+        parts["test"], explained_pipe.named_steps["derived"], n_random=shap_rows, seed=seed
     )
-    gate1 = gate_global(shap_names, shap_matrix, shap_values)
+    shap_frame, shap_names, shap_matrix, shap_values = tree_shap_matrix(explained_pipe, shap_input, max_rows=None, seed=seed)
+    gate1 = gate_global(shap_names, shap_matrix, shap_values, uniform=shap_frame["_shap_uniform"].to_numpy())
     border = {"score": None, "n_border_points": 0, "pairs": []}
     if "lat" in shap_frame.columns and "state" in shap_frame.columns:
         border = border_discontinuity(
@@ -246,10 +256,8 @@ def run_experiment(
         if is_tree_model(winner):
             explained_name = shipped_name
             explained_pipe = pipe
-            shap_frame, shap_names, shap_matrix, shap_values = tree_shap_matrix(
-                explained_pipe, parts["test"], max_rows=shap_rows, seed=seed
-            )
-            gate1 = gate_global(shap_names, shap_matrix, shap_values)
+            shap_frame, shap_names, shap_matrix, shap_values = tree_shap_matrix(explained_pipe, shap_input, max_rows=None, seed=seed)
+            gate1 = gate_global(shap_names, shap_matrix, shap_values, uniform=shap_frame["_shap_uniform"].to_numpy())
 
     model_path = out_dir / "model.joblib"
     joblib.dump(shipped, model_path)
@@ -293,6 +301,7 @@ def run_experiment(
         "synthetic": data_origin == "synthetic_fixture",
         "explained_model": explained_name,
         "shap_rows": int(len(shap_frame)),
+        "shap_strata": shap_strata,
         "gates": {
             "gate_1_global": gate1,
             "gate_2_border": gate2,
