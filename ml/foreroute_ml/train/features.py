@@ -26,6 +26,10 @@ _WINTER_MONTHS = {11, 12, 1, 2}
 _COMMUTE_HOURS = {7, 8, 9, 16, 17, 18}
 _LIQUID_OR_MIXED = {"rain", "sleet", "freezingRain"}
 
+# v1 drops prior_year_crash_count from the model because under corridor negatives its
+# SHAP direction inverts in Gate 1; the column stays on the 15-column wire and is ignored.
+USE_HISTORY_V1 = False
+
 
 def solar_elevation_deg(lat, lon, month, hour) -> np.ndarray:
     """Deterministic solar elevation (degrees) from local hour and month.
@@ -69,11 +73,19 @@ def _as_wire_frame(X, columns=None) -> pd.DataFrame:
 class DerivedFeatureTransformer(BaseEstimator, TransformerMixin):
     """15-column wire in, model matrix out. Flags select ablation groups."""
 
-    def __init__(self, use_lat_lon: bool = True, physics: bool = True, time_features: bool = True, log_history: bool = True):
+    def __init__(
+        self,
+        use_lat_lon: bool = True,
+        physics: bool = True,
+        time_features: bool = True,
+        log_history: bool = True,
+        use_history: bool = USE_HISTORY_V1,
+    ):
         self.use_lat_lon = use_lat_lon
         self.physics = physics
         self.time_features = time_features
         self.log_history = log_history
+        self.use_history = use_history
 
     def fit(self, X, y=None):
         frame = _as_wire_frame(X)
@@ -102,7 +114,9 @@ class DerivedFeatureTransformer(BaseEstimator, TransformerMixin):
         ]
         if self.use_lat_lon:
             cols.extend(["lat", "lon"])
-        cols.extend(["hour_of_day", "day_of_week", "month", "prior_year_crash_count"])
+        cols.extend(["hour_of_day", "day_of_week", "month"])
+        if self.use_history:
+            cols.append("prior_year_crash_count")
         if self.physics:
             cols.extend(["dew_point_spread", "is_subfreezing", "freeze_precip_risk", "bridge_freeze_risk"])
         if self.time_features:
@@ -120,7 +134,7 @@ class DerivedFeatureTransformer(BaseEstimator, TransformerMixin):
                     "solar_elevation_deg",
                 ]
             )
-        if self.log_history:
+        if self.log_history and self.use_history:
             cols.append("log1p_prior_year_crash_count")
         cols.extend(["precipitation_type", "road_type"])
         return cols
@@ -154,7 +168,8 @@ class DerivedFeatureTransformer(BaseEstimator, TransformerMixin):
         out["hour_of_day"] = hour
         out["day_of_week"] = dow
         out["month"] = month
-        out["prior_year_crash_count"] = history
+        if self.use_history:
+            out["prior_year_crash_count"] = history
 
         spread = temp - dew
         if self.physics:
@@ -189,7 +204,7 @@ class DerivedFeatureTransformer(BaseEstimator, TransformerMixin):
             out["is_dark_winter_evening"] = _flag(winter & evening & dark, month.notna() & hour.notna())
             out["solar_elevation_deg"] = solar
 
-        if self.log_history:
+        if self.log_history and self.use_history:
             out["log1p_prior_year_crash_count"] = np.log1p(history.clip(lower=0))
 
         out["precipitation_type"] = ptype.where(ptype.notna(), np.nan)
@@ -207,11 +222,15 @@ def _flag(mask: pd.Series, valid: pd.Series) -> pd.Series:
 
 
 ABLATION_VARIANTS = {
-    "base_15": dict(use_lat_lon=True, physics=False, time_features=False, log_history=False),
-    "plus_derived_physics": dict(use_lat_lon=True, physics=True, time_features=False, log_history=False),
-    "plus_derived_time": dict(use_lat_lon=True, physics=False, time_features=True, log_history=False),
-    "plus_log_history": dict(use_lat_lon=True, physics=False, time_features=False, log_history=True),
-    "minus_lat_lon": dict(use_lat_lon=False, physics=False, time_features=False, log_history=False),
-    "full_with_lat_lon": dict(use_lat_lon=True, physics=True, time_features=True, log_history=True),
-    "full_without_lat_lon": dict(use_lat_lon=False, physics=True, time_features=True, log_history=True),
+    "base_15": dict(use_lat_lon=True, physics=False, time_features=False, log_history=False, use_history=False),
+    "plus_derived_physics": dict(use_lat_lon=True, physics=True, time_features=False, log_history=False, use_history=False),
+    "plus_derived_time": dict(use_lat_lon=True, physics=False, time_features=True, log_history=False, use_history=False),
+    "plus_log_history": dict(use_lat_lon=True, physics=False, time_features=False, log_history=True, use_history=True),
+    "minus_lat_lon": dict(use_lat_lon=False, physics=False, time_features=False, log_history=False, use_history=False),
+    "full_with_lat_lon": dict(
+        use_lat_lon=True, physics=True, time_features=True, log_history=True, use_history=USE_HISTORY_V1
+    ),
+    "full_without_lat_lon": dict(
+        use_lat_lon=False, physics=True, time_features=True, log_history=True, use_history=USE_HISTORY_V1
+    ),
 }

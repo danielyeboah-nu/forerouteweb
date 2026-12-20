@@ -39,7 +39,7 @@ def test_physics_time_and_history_formulas():
             _row(temperature=-1, precipitation_type="freezing_rain", precipitation_intensity=2, road_type="Bridge", humidity=40, wind_speed=0, dew_point=-10, hour_of_day=18, month=1),
         ]
     )
-    out = DerivedFeatureTransformer().fit_transform(frame)
+    out = DerivedFeatureTransformer(use_history=True).fit_transform(frame)
     assert list(out.columns[:2]) == ["temperature", "precipitation_intensity"]
     assert out.loc[0, "dew_point_spread"] == 2.0
     assert out.loc[0, "is_subfreezing"] == 1
@@ -47,6 +47,7 @@ def test_physics_time_and_history_formulas():
     assert out.loc[0, "bridge_freeze_risk"] == 1
     assert out.loc[0, "is_commute_peak"] == 1
     assert out.loc[0, "is_dark_winter_evening"] == 1
+    assert out.loc[0, "prior_year_crash_count"] == 9
     assert out.loc[0, "log1p_prior_year_crash_count"] == np.log1p(9)
     assert out.loc[1, "freeze_precip_risk"] == 1
     assert out.loc[1, "is_subfreezing"] == 0
@@ -72,7 +73,7 @@ def test_column_order_parity_and_ablation_flags():
     y = (frame["temperature"] < 0).astype(int).to_numpy()
     pipe = make_pipeline(
         LogisticRegression(max_iter=200),
-        variant=dict(use_lat_lon=True, physics=True, time_features=True, log_history=True),
+        variant=dict(use_lat_lon=True, physics=True, time_features=True, log_history=True, use_history=True),
         scale_numeric=True,
     )
     pipe.fit(frame[list(WIRE_FEATURES)], y)
@@ -86,3 +87,13 @@ def test_column_order_parity_and_ablation_flags():
     dropped = DerivedFeatureTransformer(use_lat_lon=False, physics=False, time_features=False, log_history=False)
     assert "lat" not in dropped.output_columns()
     assert len(WIRE_FEATURES) == 15
+
+
+def test_v1_default_omits_history_and_ignores_wire_perturbation():
+    frame = pd.DataFrame([_row(prior_year_crash_count=3), _row(prior_year_crash_count=12)])
+    default = DerivedFeatureTransformer().fit_transform(frame)
+    assert not any("prior_year_crash_count" in c for c in default.columns)
+    bumped = frame.copy()
+    bumped["prior_year_crash_count"] = bumped["prior_year_crash_count"] + 50
+    again = DerivedFeatureTransformer().fit_transform(bumped)
+    pd.testing.assert_frame_equal(default, again)

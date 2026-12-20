@@ -130,6 +130,13 @@ def gate_global(names, matrix, shap_values, uniform=None) -> dict:
                 continue
             if best is None or corr > best["corr"]:
                 best = {"feature": name, "corr": corr}
+        if (
+            group == "crash_history"
+            and best is None
+            and not any("prior_year_crash_count" in _token(name) for name in names)
+        ):
+            groups[group] = {"passed": True, "best": None, "status": "not_in_model"}
+            continue
         ok = best is not None and best["corr"] > 0
         groups[group] = {"passed": bool(ok), "best": best}
         passed_groups = passed_groups and ok

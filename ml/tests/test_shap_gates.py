@@ -12,6 +12,30 @@ from foreroute_ml.train.gates import (
 )
 
 
+def test_gate1_crash_history_not_in_model_passes():
+    names = ["num__freeze_precip_risk", "num__bridge_freeze_risk", "num__temperature"]
+    matrix = np.array(
+        [
+            [0, 0, 10],
+            [1, 1, -4],
+            [0, 1, 1],
+            [1, 0, -1],
+            [0, 0, 8],
+            [1, 1, -6],
+            [0, 1, 2],
+            [1, 0, -2],
+        ],
+        dtype=float,
+    )
+    report = gate_global(names, matrix, matrix.copy())
+    assert report["passed"]
+    assert report["directional"]["crash_history"] == {
+        "passed": True,
+        "best": None,
+        "status": "not_in_model",
+    }
+
+
 def test_gate1_direction_and_lookup_share():
     names = [
         "num__freeze_precip_risk",

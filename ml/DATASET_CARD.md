@@ -74,4 +74,4 @@ Cell-based 0.001° grid, 3×3 neighborhood, window `[t − L − 365d, t − L)`
 ## Still deferred (later FR / open Qs)
 
 - Gate 1 history-feature design pick after `prior_year_crash_count` SHAP corr ≈ −0.690 on the v2 NE run.
-- Q26 star-threshold method. The pluggable interface is in `foreroute_ml/calibration.py`.
+- Q26 star-threshold method. **Locked for NE v1:** tiered quantiles 10/30/60/85 → cuts `[0.0705, 0.1354, 0.2685, 0.4530]` (5★ safest → 1★ highest risk). Canonical export: `foreroute_ml/train/stars.py`. Report: `reports/fr7_v1/q26_calibration.md`.
