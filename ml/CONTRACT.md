@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | **Draft v0.2, 2026-12-06** (due to the Engineer 2026-12-16; agree by 2026-12-18). Decisions this version: Q5 keep animals in; Q6 all-crash primary with injury+ alongside; Q8 departure time + optional per-segment ETA; coverage ≥ 80% of length with `coverage_fraction`. Q26 and the aggregator stay open until the 2027-01-12 report. |
+| Status | **Draft v0.3, 2026-12-20**. Decisions this version: star direction locked to `higher_stars_safer` (5★ safest/easiest → 1★ riskiest/hardest), superseding the Dec 6 `1★ easiest → 5★ hardest` direction. Prior: Q5 keep animals in; Q6 all-crash primary with injury+ alongside; Q8 departure time + optional per-segment ETA; coverage ≥ 80% of length with `coverage_fraction`. Q26 and the aggregator stay open until the 2027-01-12 report. |
 | Owner | Abiba (ML). Reviewers: ForeRoute Engineer (FR-9/FR-10), PM |
 | Data | `forerouteweb` `main` `e841c8c48c9891cc400239fc4b1ac117b73e7b66` (PR #1), counts reconciled exactly (`audit/reconciliation.md`) |
 | Sources | `pm/handoff-ml-contract.md` (ML-1 to ML-10), `pm/merge-plan.md` §3, §5, §8, §9 |
@@ -150,6 +150,7 @@ Implemented and tested in `foreroute_ml/calibration.py` (`StarThresholds`).
   "model_version": "1",
   "method": "pooled_quantile",
   "aggregator": "max",
+  "direction": "higher_stars_safer",
   "levels": [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5],
   "cuts": [0.11, 0.17, 0.22, 0.27, 0.32, 0.38, 0.44, 0.52],
   "state_cuts": null,
@@ -161,21 +162,24 @@ Implemented and tested in `foreroute_ml/calibration.py` (`StarThresholds`).
 ```
 (The cut values above are placeholders showing the shape, not fitted numbers.)
 
+**Direction (locked 2026-12-20):** `higher_stars_safer` — **5★ = safest/easiest → 1★ = riskiest/hardest**. This supersedes the Dec 6 `1★ easiest → 5★ hardest` direction. The half-star enum stays `[1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5]`.
+
 Rules (identical in Python and in `web/lib/difficulty/`):
-1. Route probability = `aggregator` over segment probabilities: `max` (today's web behaviour), `mean`, or `length_weighted_mean`. **[open: Q26 report]** `max` makes long routes look worse just because they have more segments, so the 1/12 report compares aggregators on the reference route set.
-2. Level index = number of cuts ≤ p (a probability equal to a cut takes the higher level); stars = `levels[index]`.
+1. Route probability = `aggregator` over segment probabilities: `max` (today's web behaviour), `mean`, or `length_weighted_mean`. **[open: Q26 report]** `max` makes long routes look riskier just because they have more segments, so the 1/12 report compares aggregators on the reference route set.
+2. Level index = number of cuts ≤ p (a probability equal to a cut clears that cut); stars = `levels[len(levels) - 1 - index]` so higher risk never yields higher stars.
 3. `cuts`: exactly 8, strictly ascending, within [0, 1]. Invalid files are rejected at load and the API returns `model_unavailable`.
-4. `state_cuts` is used only with `method = per_state_quantile`. Each state has 8 cuts, and `cross_state_rule = "segment_state"` means each segment is scored on its own state's scale and the route takes the max of the segment stars (defined for `aggregator = max` only).
-5. `provisional: true` until Daniel confirms Q26. If Q26 is unanswered by 2027-01-15, the recommended method ships with `provisional: true`.
+4. `state_cuts` is used only with `method = per_state_quantile`. Each state has 8 cuts, and `cross_state_rule = "segment_state"` means each segment is scored on its own state's scale and the route takes the **min** of the segment stars (riskiest under `higher_stars_safer`; defined for `aggregator = max` only).
+5. `direction` must be `higher_stars_safer`.
+6. `provisional: true` until Daniel confirms Q26. If Q26 is unanswered by 2027-01-15, the recommended method ships with `provisional: true`.
 
 **Q26 options (compared on the 2025 holdout and on a representative NE route sample, report due 2027-01-12):**
 | Method | What a 3-star means | For | Against |
 |---|---|---|---|
-| `pooled_quantile` | typical for New England | One scale everywhere; ~11% per level by construction on the fit set; simplest to explain across state lines | Rural VT/ME may cluster in low stars, dense MA/CT/RI in high |
+| `pooled_quantile` | typical for New England | One scale everywhere; ~11% per level by construction on the fit set; simplest to explain across state lines | Rural VT/ME may cluster in high stars, dense MA/CT/RI in low |
 | `per_state_quantile` | typical for that state | Each state uses all 9 levels | Same road condition rated differently across a border; needs a cross-state rule (the handoff's extra unknown) |
 | `fixed_cutoffs` | a fixed probability band | Stable across retrains; easy to audit | Shares can collapse into a few levels (acceptance 11 risk); cuts need justification |
 
-Checks for any method: monotonic across all 9 levels (unit-tested), share table pooled and per state (target 11% ± 5 points, **[proposed]**), and no half-star level above 50% of reference routes.
+Checks for any method: stars are **non-increasing** as risk probability rises across all 9 levels (unit-tested), share table pooled and per state (target 11% ± 5 points, **[proposed]**), and no half-star level above 50% of reference routes.
 
 ## 7. Coverage artifact (ML-9)
 - `coverage_v{n}.geojson`: a MultiPolygon of ME, MA, CT, VT and RI land boundaries (US Census TIGER/Line cartographic state boundaries, **[proposed]** 1:500k, buffered 200 m outward at the coast and international border, never into NH or NY). It also carries a per-feature `state` property for per-state cuts.

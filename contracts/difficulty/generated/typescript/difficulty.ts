@@ -116,8 +116,9 @@ export enum RouteSource {
 /**
  * POST /api/difficulty success body (v1). stars is null exactly when reason != ok.
  * coverage_fraction is always required. A route is rated only when coverage_fraction >= 0.8
- * (owner decision); otherwise reason=out_of_coverage and stars=null. Mapping version is
- * folded into thresholds_version. No per-segment stars.
+ * (owner decision); otherwise reason=out_of_coverage and stars=null. Star direction is
+ * higher_stars_safer (5★ safest/easiest → 1★ riskiest/hardest). Mapping version is folded
+ * into thresholds_version. No per-segment stars.
  */
 export interface DifficultyResponse {
     /**
@@ -130,7 +131,8 @@ export interface DifficultyResponse {
     coverage_fraction: number;
     model_version:     string;
     /**
-     * Route-level model probability (debug)
+     * Route-level model risk probability (debug). Under higher_stars_safer, higher probability
+     * maps to fewer stars.
      *
      * Null if the model did not run
      */

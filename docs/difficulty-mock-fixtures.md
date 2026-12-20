@@ -17,9 +17,11 @@ curl -s -X POST http://localhost:3000/api/difficulty \
 
 Requests are validated with `request.schema.json` (ajv). Malformed requests (`now` / `tomorrow`, timestamps without offset, `source: google`, unknown fields, string polylines, empty start/end) return **4xx** with the `DifficultyError` schema — not a `reason` code.
 
+Star direction (locked 2026-12-20): **`higher_stars_safer`** — **5★ = safest/easiest → 1★ = riskiest/hardest**. Fixture probabilities follow that map (`stars-5` ≈ `0.05`, `stars-1` ≈ `0.65`).
+
 | fixture_id | Response |
 |---|---|
-| `stars-1` … `stars-5` (0.5 steps) | `{ stars, reason: "ok", probability, coverage_fraction: 1, thresholds_version, model_version }` |
+| `stars-1` … `stars-5` (0.5 steps) | `{ stars, reason: "ok", probability, coverage_fraction: 1, thresholds_version, model_version }` (higher stars ↔ lower risk probability) |
 | `coverage-0.80` | rated (`reason: ok`, `coverage_fraction: 0.8`) — coverage boundary |
 | `coverage-0.79` | `{ stars: null, reason: "out_of_coverage", coverage_fraction: 0.79, … }` — just below threshold |
 | `out-of-coverage` | `{ stars: null, reason: "out_of_coverage", coverage_fraction: 0.12, … }` |

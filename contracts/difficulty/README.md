@@ -27,8 +27,9 @@ CI fails if the schema changes without regenerating types (drift check).
 
 ### Response
 - `stars`: one of `{1, 1.5, …, 5}` or `null`.
+- **Star direction (locked 2026-12-20):** `higher_stars_safer` — **5★ = safest/easiest → 1★ = riskiest/hardest** (supersedes the Dec 6 `1★ easiest → 5★ hardest` direction). The half-star enum stays `[1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5]`.
 - `reason`: `ok` | `out_of_coverage` | `model_unavailable`. **`stars` is null exactly when `reason != ok`.**
-- `probability`: route-level number in `[0, 1]` (debug); may be null when the model did not run.
+- `probability`: route-level risk probability in `[0, 1]` (debug); may be null when the model did not run. Higher probability must never map to a higher star rating.
 - `coverage_fraction`: **required on every response** (including `model_unavailable` and `out_of_coverage`).
 - **Coverage rule (owner):** a route is rated only when `coverage_fraction >= 0.8`; otherwise `stars: null`, `reason: out_of_coverage`. When `reason=out_of_coverage`, `coverage_fraction` must be **&lt; 0.8**.
 - `thresholds_version`: star-threshold artifact version; **also serves as the mapping version** (no separate `mapping_version` field).

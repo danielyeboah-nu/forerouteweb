@@ -109,6 +109,50 @@ for (const name of requiredValid) {
   }
 }
 
+// higher_stars_safer: among ok star fixtures, higher risk probability must never
+// yield a higher star rating (non-increasing stars as probability rises).
+const starFixtures = validFiles
+  .filter((f) => f.startsWith("response-stars-"))
+  .map((f) => {
+    const payload = JSON.parse(fs.readFileSync(path.join(validDir, f), "utf8"));
+    return { name: f, stars: payload.stars, probability: payload.probability };
+  })
+  .filter((row) => typeof row.stars === "number" && typeof row.probability === "number")
+  .sort((a, b) => a.probability - b.probability || b.stars - a.stars);
+
+let starDirectionFailed = 0;
+if (starFixtures.length < 9) {
+  console.error(`Expected 9 ok star fixtures; found ${starFixtures.length}`);
+  starDirectionFailed += 1;
+} else {
+  for (let i = 1; i < starFixtures.length; i++) {
+    const prev = starFixtures[i - 1];
+    const cur = starFixtures[i];
+    if (cur.stars > prev.stars) {
+      console.error(
+        `FAIL higher_stars_safer monotonicity: ${cur.name} (p=${cur.probability}, ★=${cur.stars}) ` +
+          `has more stars than ${prev.name} (p=${prev.probability}, ★=${prev.stars})`
+      );
+      starDirectionFailed += 1;
+    }
+  }
+  const safest = starFixtures.find((r) => r.stars === 5);
+  const riskiest = starFixtures.find((r) => r.stars === 1);
+  if (!safest || safest.probability >= 0.2) {
+    console.error("FAIL: stars-5 fixture should be low risk (safest/easiest)");
+    starDirectionFailed += 1;
+  }
+  if (!riskiest || riskiest.probability <= 0.4) {
+    console.error("FAIL: stars-1 fixture should be high risk (riskiest/hardest)");
+    starDirectionFailed += 1;
+  }
+}
+if (starDirectionFailed === 0) {
+  console.log("  ok  higher_stars_safer monotonicity across star fixtures");
+} else {
+  failed += starDirectionFailed;
+}
+
 if (failed > 0) {
   console.error(`\n${failed} example check(s) failed`);
   process.exit(1);
