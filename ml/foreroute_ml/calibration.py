@@ -1,15 +1,33 @@
-"""Score-to-star mapping. The fitting method is pluggable (Q26 is open); the artifact and `rate` never change shape."""
+"""Score-to-star mapping.
+
+NE v1 cuts and the probability→star map are owned by `foreroute_ml.train.stars`
+(single source of truth). This module keeps the pluggable `StarThresholds`
+artifact / aggregators and the PR #10 schema (`direction`, `schema_version: 1`,
+ascending levels). `from_json` ignores unknown metadata keys such as
+`test_diagnostics` so it accepts `v1_star_thresholds_artifact()` output.
+"""
+from __future__ import annotations
+
 import json
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from typing import Optional
 
 import numpy as np
 
-SCHEMA_VERSION = 1
+from foreroute_ml.train.stars import (
+    N_CUTS,
+    SCHEMA_VERSION,
+    V1_DIRECTION,
+    V1_STAR_CUTS,
+    V1_STAR_LEVELS,
+    V1_STAR_METHOD,
+    V1_STAR_QUANTILES,
+    stars_for_probability,
+)
+
 # Locked 2026-12-20: 5★ = safest/easiest → 1★ = riskiest/hardest.
-DIRECTION = "higher_stars_safer"
-LEVELS = tuple(1 + 0.5 * i for i in range(9))
-N_CUTS = len(LEVELS) - 1
+DIRECTION = V1_DIRECTION
+LEVELS = V1_STAR_LEVELS
 
 
 def _length_weighted_mean(p, lengths):
@@ -24,17 +42,25 @@ AGGREGATORS = {
 }
 
 
-def _quantile_cuts(p) -> list:
-    return [float(c) for c in np.quantile(np.asarray(p, dtype=float), [k / len(LEVELS) for k in range(1, len(LEVELS))])]
+def _equal_mass_quantiles() -> list[float]:
+    return [k / len(LEVELS) for k in range(1, len(LEVELS))]
 
 
-def fit_pooled_quantile(route_probs, route_states=None, **_):
-    return {"cuts": _quantile_cuts(route_probs), "state_cuts": None}
+def _quantile_cuts(p, quantiles=None) -> list:
+    q = list(quantiles) if quantiles is not None else _equal_mass_quantiles()
+    return [float(c) for c in np.quantile(np.asarray(p, dtype=float), q)]
 
 
-def fit_per_state_quantile(route_probs, route_states, **_):
+def fit_pooled_quantile(route_probs, route_states=None, quantiles=None, **_):
+    return {"cuts": _quantile_cuts(route_probs, quantiles=quantiles), "state_cuts": None}
+
+
+def fit_per_state_quantile(route_probs, route_states, quantiles=None, **_):
     p, s = np.asarray(route_probs, dtype=float), np.asarray(route_states)
-    return {"cuts": _quantile_cuts(p), "state_cuts": {st: _quantile_cuts(p[s == st]) for st in sorted(set(s))}}
+    return {
+        "cuts": _quantile_cuts(p, quantiles=quantiles),
+        "state_cuts": {st: _quantile_cuts(p[s == st], quantiles=quantiles) for st in sorted(set(s))},
+    }
 
 
 def fit_fixed_cutoffs(route_probs=None, route_states=None, cuts=None, **_):
@@ -43,21 +69,22 @@ def fit_fixed_cutoffs(route_probs=None, route_states=None, cuts=None, **_):
     return {"cuts": [float(c) for c in cuts], "state_cuts": None}
 
 
+def fit_tiered_v1(route_probs, route_states=None, **_):
+    """Fit the locked NE v1 tiered quantile grid."""
+    return fit_pooled_quantile(route_probs, route_states, quantiles=V1_STAR_QUANTILES)
+
+
 FITTERS = {
     "pooled_quantile": fit_pooled_quantile,
     "per_state_quantile": fit_per_state_quantile,
     "fixed_cutoffs": fit_fixed_cutoffs,
+    V1_STAR_METHOD: fit_tiered_v1,
 }
 
 
-def stars_for(p: float, cuts) -> float:
-    """Map risk probability → stars under higher_stars_safer.
-
-    Index = number of cuts ≤ p (a probability equal to a cut clears that cut).
-    Stars = levels from the high end, so higher risk never yields higher stars.
-    """
-    idx = int(np.searchsorted(np.asarray(cuts), p, side="right"))
-    return LEVELS[N_CUTS - idx]
+def stars_for(p: float, cuts=V1_STAR_CUTS) -> float:
+    """Map risk probability → stars under higher_stars_safer (delegates to stars.py)."""
+    return stars_for_probability(p, cuts=cuts)
 
 
 @dataclass
@@ -69,7 +96,7 @@ class StarThresholds:
     cuts: list
     aggregator: str = "max"
     state_cuts: Optional[dict] = None
-    cross_state_rule: Optional[str] = None  # per-state only: "segment_state" (each segment uses its own state's cuts)
+    cross_state_rule: Optional[str] = None  # per-state only: "segment_state"
     provisional: bool = True
     coverage_artifact: Optional[dict] = None  # {"path": ..., "sha256": ...}
     fit: dict = field(default_factory=dict)
@@ -117,7 +144,11 @@ class StarThresholds:
     def from_json(cls, text: str) -> "StarThresholds":
         d = json.loads(text)
         d["levels"] = tuple(d.get("levels", LEVELS))
-        return cls(**d).validate()
+        d.setdefault("direction", DIRECTION)
+        d.setdefault("schema_version", SCHEMA_VERSION)
+        # Accept v1 artifact extras (e.g. test_diagnostics) without TypeError.
+        allowed = {f.name for f in fields(cls)}
+        return cls(**{k: v for k, v in d.items() if k in allowed}).validate()
 
 
 def fit(method: str, route_probs, route_states=None, **kw) -> dict:

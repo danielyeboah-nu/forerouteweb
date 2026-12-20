@@ -97,34 +97,45 @@ def assert_no_temporal_leakage(
     lag_days: int = REPORTING_LAG_DAYS,
     history_days: int = HISTORY_DAYS,
 ) -> None:
-    """Raise if any crash contributing to a sample's count is at or after t−L."""
+    """Raise if a sample's count includes any crash at or after t−L.
+
+    Checks (per sample with a positive count):
+    1. Brute-force recount over the legal window [t−L−365d, t−L) matches `counts`.
+    2. When crashes exist in the reporting-lag gap [t−L, t), a leaky [start, t)
+       window would be strictly larger than the legal count — so the feature
+       must have excluded those gap crashes.
+    """
     if counts is None:
         counts = prior_year_crash_count(samples, crashes, lag_days=lag_days, history_days=history_days)
     start, end = _window_bounds(samples["utc_ts"], lag_days=lag_days, history_days=history_days)
     crash_ts = pd.to_datetime(crashes["utc_ts"], utc=True)
+    sample_ts = pd.to_datetime(samples["utc_ts"], utc=True)
     sample_lat_i, sample_lon_i = cell_indices(samples["lat"], samples["lon"])
     crash_lat_i, crash_lon_i = cell_indices(crashes["lat"], crashes["lon"])
     for i in range(len(samples)):
-        if counts[i] == 0:
-            continue
         la, lo = int(sample_lat_i[i]), int(sample_lon_i[i])
         near = (
             (np.abs(crash_lat_i - la) <= CRASH_CELL_RADIUS)
             & (np.abs(crash_lon_i - lo) <= CRASH_CELL_RADIUS)
         )
         in_window = (crash_ts >= start.iloc[i]) & (crash_ts < end.iloc[i])
-        at_or_after_end = near & (crash_ts >= end.iloc[i])
-        if bool(at_or_after_end.any()) and counts[i] > 0:
-            # The feature window is [start, t−L). A crash at or after t−L must
-            # not also fall inside that window.
-            if bool((near & in_window & (crash_ts >= end.iloc[i])).any()):
-                raise AssertionError(f"sample {i}: counted a crash at or after t-L")
-        # Recompute by brute force for this sample and compare.
         brute = int((near & in_window).sum())
         if brute != int(counts[i]):
             raise AssertionError(f"sample {i}: count {counts[i]} != brute {brute}")
-        if (near & (crash_ts >= end.iloc[i]) & (crash_ts < samples["utc_ts"].iloc[i])).any():
-            # Crashes in [t−L, t) must not be in the feature window.
-            # Verify our window excludes them by construction.
-            if (near & in_window & (crash_ts >= end.iloc[i])).any():
-                raise AssertionError(f"sample {i}: temporal leakage into [t-L, t)")
+
+        lag_gap = near & (crash_ts >= end.iloc[i]) & (crash_ts < sample_ts.iloc[i])
+        n_gap = int(lag_gap.sum())
+        if n_gap == 0:
+            continue
+        # A window that forgot the reporting lag would count [start, t).
+        leaky = int((near & (crash_ts >= start.iloc[i]) & (crash_ts < sample_ts.iloc[i])).sum())
+        if leaky != brute + n_gap:
+            raise AssertionError(
+                f"sample {i}: lag-gap accounting inconsistent "
+                f"(leaky={leaky}, brute={brute}, n_gap={n_gap})"
+            )
+        if int(counts[i]) >= leaky:
+            raise AssertionError(
+                f"sample {i}: count {counts[i]} did not exclude {n_gap} "
+                f"crash(es) in the reporting-lag gap [t-L, t)"
+            )

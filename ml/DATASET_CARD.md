@@ -63,15 +63,16 @@ Negatives synthesized: 3,400,143. Seed: 42.
 
 `--weather-source stub --road-source stub` is the offline path. `--weather-offline` reads the Open-Meteo Parquet cache and does not call the network. Lookups with no cached hour stay missing. Fog WMO codes 45/48 map to `precipitation_type=none` (visibility carries fog). Negatives are snapped onto mapped OSM segments within 150 m before the collision test. A point more than 25 m from a mapped road is `unknown`.
 
-## FR-7 v2 metrics
+## FR-7 v1 / v2 metrics
 
-See `ml/reports/fr7_v2/` (`benchmark.md`, `shap_gates.md`, `before_after.md`, `dataset_summary.json`). Gate 1 fails on `prior_year_crash_count` direction (corr ≈ −0.690); design pick pending. Gates 2–4 pass.
+See `ml/reports/fr7_v1/` for the shipped v1 run and `ml/reports/fr7_v2/` for the intermediate with-history run (`benchmark.md`, `shap_gates.md`, `before_after.md`, `dataset_summary.json`).
+
+**Gate 1 history:** On the v2 NE run, `prior_year_crash_count` SHAP direction inverted (corr ≈ −0.690). Daniel's v1 pick: keep the column on the 15-feature wire but **exclude it from the model** (`USE_HISTORY_V1 = False` in `foreroute_ml/train/features.py`). Gate 1 marks `crash_history` as `not_in_model` and passes; Gates 2–4 pass. Detail: `reports/fr7_v1/gate1_history_decision.md`.
 
 ## `prior_year_crash_count`
 
-Cell-based 0.001° grid, 3×3 neighborhood, window `[t − L − 365d, t − L)` on `utc_ts`. Unit tests assert zero temporal leakage.
+Cell-based 0.001° grid, 3×3 neighborhood, window `[t − L − 365d, t − L)` on `utc_ts`. Remains on the 15-column wire; v1 model ignores it (`USE_HISTORY_V1 = False`). Unit tests assert zero temporal leakage (legal window recount + lag-gap exclusion).
 
 ## Still deferred (later FR / open Qs)
 
-- Gate 1 history-feature design pick after `prior_year_crash_count` SHAP corr ≈ −0.690 on the v2 NE run.
-- Q26 star-threshold method. **Locked for NE v1:** tiered quantiles 10/30/60/85 → cuts `[0.0705, 0.1354, 0.2685, 0.4530]` (5★ safest → 1★ highest risk). Canonical export: `foreroute_ml/train/stars.py`. Report: `reports/fr7_v1/q26_calibration.md`.
+- Q26 star-threshold method. **Locked for NE v1:** 9 half-star levels (`5.0 … 1.0`) with tiered quantiles 10/20/30/42/55/68/80/88 → cuts `[0.0705, 0.1053, 0.1354, 0.1822, 0.2418, 0.3111, 0.3967, 0.5121]` (**5.0★ safest → 1.0★ highest risk**). Canonical export: `foreroute_ml/train/stars.py` (SSoT; `calibration.py` re-exports PR #10 schema with `direction` / `schema_version: 1`). Report: `reports/fr7_v1/q26_calibration.md`.

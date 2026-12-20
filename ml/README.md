@@ -65,7 +65,7 @@ python -m foreroute_ml.train --dataset ml/generated/full/ne_training_dataset.par
 
 A single NE PBF still works (`--download` / `--pbf` → one parquet). Open-Meteo and Geofabrik artifacts stay under `ml/generated/`. `--weather-offline` reads the weather cache only. Visibility comes from the historical-forecast API (capped at 10 km); archive weather omits the null ERA5 visibility field. Negatives snap onto mapped OSM segments within 150 m. A point farther than 25 m from the index is `unknown`, not `arterial`.
 
-Shipped FR-7 v1 New England metrics live under `ml/reports/fr7_v1/` (all four SHAP gates pass; history dropped from the model). Intermediate with-history numbers remain in `ml/reports/fr7_v2/`. Q26 star cuts: `foreroute_ml/train/stars.py`.
+Shipped FR-7 v1 New England metrics live under `ml/reports/fr7_v1/` (all four SHAP gates pass; history dropped from the model via `USE_HISTORY_V1 = False`). Intermediate with-history numbers remain in `ml/reports/fr7_v2/`. Q26 star cuts (9 half-star, `higher_stars_safer`): `foreroute_ml/train/stars.py` (SSoT; `calibration.py` re-exports).
 
 ## Feature contract
 
