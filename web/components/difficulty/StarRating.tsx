@@ -33,7 +33,7 @@ export function StarRating({ state, className }: StarRatingProps) {
       className={className}
       data-difficulty-state="rated"
       data-difficulty-stars={state.stars}
-      aria-label={`Difficulty ${state.stars} out of 5`}
+      aria-label={`Safety rating ${state.stars} out of 5 (5 is safest)`}
     >
       {state.stars} / 5
     </span>

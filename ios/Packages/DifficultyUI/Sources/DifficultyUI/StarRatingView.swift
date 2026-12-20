@@ -17,7 +17,7 @@ public struct StarRatingView: View {
             Text("Not enough data — \(hintCopy(hint))")
         case let .rated(stars):
             Text(String(format: "%.1f / 5", stars))
-                .accessibilityLabel("Difficulty \(formatStars(stars)) out of 5")
+                .accessibilityLabel("Safety rating \(formatStars(stars)) out of 5, where 5 is safest")
         }
     }
 

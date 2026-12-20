@@ -6,6 +6,8 @@ from typing import Optional
 import numpy as np
 
 SCHEMA_VERSION = 1
+# Locked 2026-12-20: 5★ = safest/easiest → 1★ = riskiest/hardest.
+DIRECTION = "higher_stars_safer"
 LEVELS = tuple(1 + 0.5 * i for i in range(9))
 N_CUTS = len(LEVELS) - 1
 
@@ -49,8 +51,13 @@ FITTERS = {
 
 
 def stars_for(p: float, cuts) -> float:
-    """Level index = number of cuts at or below p, so p equal to a cut takes the higher level."""
-    return LEVELS[int(np.searchsorted(np.asarray(cuts), p, side="right"))]
+    """Map risk probability → stars under higher_stars_safer.
+
+    Index = number of cuts ≤ p (a probability equal to a cut clears that cut).
+    Stars = levels from the high end, so higher risk never yields higher stars.
+    """
+    idx = int(np.searchsorted(np.asarray(cuts), p, side="right"))
+    return LEVELS[N_CUTS - idx]
 
 
 @dataclass
@@ -67,6 +74,7 @@ class StarThresholds:
     coverage_artifact: Optional[dict] = None  # {"path": ..., "sha256": ...}
     fit: dict = field(default_factory=dict)
     levels: tuple = LEVELS
+    direction: str = DIRECTION
     schema_version: int = SCHEMA_VERSION
 
     def validate(self) -> "StarThresholds":
@@ -74,6 +82,8 @@ class StarThresholds:
             raise ValueError(f"schema_version {self.schema_version} unsupported")
         if tuple(self.levels) != LEVELS:
             raise ValueError("levels must be 1..5 in 0.5 steps")
+        if self.direction != DIRECTION:
+            raise ValueError(f"direction must be {DIRECTION!r}")
         if self.method not in FITTERS:
             raise ValueError(f"unknown method {self.method}")
         if self.aggregator not in AGGREGATORS:
@@ -94,9 +104,9 @@ class StarThresholds:
             return stars_for(AGGREGATORS[self.aggregator](p, segment_lengths), self.cuts)
         if self.aggregator != "max":
             raise NotImplementedError("per-state cuts are defined for the max aggregator only (open with Q26)")
-        # Monotone cuts make max(stars per segment) equal to stars of the max under one state's scale.
+        # higher_stars_safer: riskiest segment is the minimum star value.
         states = segment_states if segment_states is not None else [None] * p.size
-        return max(stars_for(pi, self.state_cuts.get(si, self.cuts)) for pi, si in zip(p, states))
+        return min(stars_for(pi, self.state_cuts.get(si, self.cuts)) for pi, si in zip(p, states))
 
     def to_json(self) -> str:
         d = asdict(self)
