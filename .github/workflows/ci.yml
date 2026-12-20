@@ -83,6 +83,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Snapshot tests in ml/tests/ read New England Parquet (Git LFS).
+          lfs: true
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -99,10 +102,10 @@ jobs:
           test -d ml/data/new_england/normalized
           test -d ml/data/new_england/raw
       - name: Install unit-test dependencies
-        run: pip install pandas==2.2.3 numpy==1.26.4 pytest
+        run: pip install -r ml/requirements.txt 'pytest==9.2.0'
       - name: Run ML unit tests
         working-directory: ml
-        run: pytest test_new_england_sources.py -q
+        run: python -m pytest -q tests test_new_england_sources.py
 
   contracts:
     name: Contract examples and drift
