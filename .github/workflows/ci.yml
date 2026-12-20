@@ -42,6 +42,7 @@ jobs:
               - '.dockerignore'
               - '.github/docker/**'
               - 'scripts/check-image-contents.sh'
+              - 'scripts/check-dockerfile-standalone-public.sh'
               - 'ml/data/boston_recent_crashes.json'
               - 'ml/data/verdict_thresholds.json'
               - 'ml/data/boston_crash_density.json'
@@ -157,6 +158,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Assert Dockerfile copies public/ for standalone
+        run: ./scripts/check-dockerfile-standalone-public.sh
       - name: Build content-check image and assert no new_england
         run: ./scripts/check-image-contents.sh
 

@@ -25,6 +25,8 @@ RUN addgroup --system --gid 1001 nodejs \
 
 COPY --from=builder --chown=nextjs:nodejs /app/web/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/web/.next/static ./.next/static
+# Standalone does not bundle public/; Next serves it from ./public next to server.js.
+COPY --from=builder --chown=nextjs:nodejs /app/web/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/web/package.json ./package.json
 # Boston lookup JSON only — never copy ml/data/new_england into the web image.
 COPY --chown=nextjs:nodejs ml/data/boston_recent_crashes.json ./ml/data/boston_recent_crashes.json
