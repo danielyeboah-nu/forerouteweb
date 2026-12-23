@@ -1,6 +1,9 @@
-import type { DifficultyDisplayState } from "@/lib/difficulty";
+import type {
+  CrashHistory,
+  DifficultyDisplayState,
+  DifficultyResponse,
+} from "@/lib/difficulty";
 import { mapDifficultyToDisplayState } from "@/lib/difficulty";
-import type { DifficultyResponse } from "@/lib/difficulty";
 import type { Route, RoutesResponse, WeatherCondition } from "@/lib/types";
 
 const CLEAR_WEATHER: WeatherCondition = {
@@ -13,7 +16,13 @@ const CLEAR_WEATHER: WeatherCondition = {
   dewPoint: 5,
 };
 
-function rated(stars: 1 | 1.5 | 2 | 2.5 | 3 | 3.5 | 4 | 4.5 | 5): DifficultyDisplayState {
+function rated(
+  stars: 1 | 1.5 | 2 | 2.5 | 3 | 3.5 | 4 | 4.5 | 5,
+  extras: {
+    factors?: string[];
+    crash_history?: CrashHistory;
+  } = {},
+): DifficultyDisplayState {
   const response: DifficultyResponse = {
     stars,
     reason: "ok",
@@ -21,6 +30,7 @@ function rated(stars: 1 | 1.5 | 2 | 2.5 | 3 | 3.5 | 4 | 4.5 | 5): DifficultyDisp
     coverage_fraction: 1,
     thresholds_version: "stars-v1-provisional",
     model_version: "mock-1",
+    ...extras,
   };
   return mapDifficultyToDisplayState({ status: "ok", response });
 }
@@ -67,6 +77,11 @@ export function exampleBostonDrive(): {
         [-71.09, 42.38],
         [-71.06, 42.36],
         [-71.043, 42.352],
+      ],
+      steps: [
+        { endDistanceM: 966, name: "Highland Avenue", ref: undefined },
+        { endDistanceM: 3058, name: "Interstate 93 South", ref: "I 93" },
+        { endDistanceM: 11748, name: "Interstate 93 South", ref: "I 93" },
       ],
       segments: [
         {
@@ -244,6 +259,47 @@ export function exampleBostonDrive(): {
     },
   ];
 
+  const i93Crash = {
+    status: "ok" as const,
+    index_version: "ne-crash-v1",
+    coverage: "full" as const,
+    uncovered_states: [] as string[],
+    outside_new_england: false,
+    stretches_found: 2,
+    stretches: [
+      {
+        start_distance_m: 2000,
+        end_distance_m: 3600,
+        start_distance_mi: 1.2,
+        end_distance_mi: 2.2,
+        length_mi: 1.0,
+        states: ["MA"],
+        recorded_crashes: 9,
+        peak_crashes_per_km: 2.1,
+        severity: 0.55,
+        geometry: [
+          [-71.09, 42.38] as [number, number],
+          [-71.07, 42.37] as [number, number],
+        ],
+      },
+      {
+        start_distance_m: 7000,
+        end_distance_m: 8500,
+        start_distance_mi: 4.3,
+        end_distance_mi: 5.3,
+        length_mi: 0.9,
+        states: ["MA"],
+        recorded_crashes: 5,
+        peak_crashes_per_km: 1.4,
+        severity: 0.4,
+        geometry: [
+          [-71.06, 42.36] as [number, number],
+          [-71.05, 42.355] as [number, number],
+        ],
+      },
+    ],
+  };
+
   // higher_stars_safer: Storrow (4★) is easiest; I-93 2.5; Mass Ave 1.5; McGrath 3.
   return {
     departureTime,
@@ -253,10 +309,13 @@ export function exampleBostonDrive(): {
       source: { mapbox: "mock", weather: "mock", mlflow: "off" },
     },
     ratings: {
-      "ex-i93": rated(2.5),
-      "ex-storrow": rated(4),
-      "ex-massave": rated(1.5),
-      "ex-mcgrath": rated(3),
+      "ex-i93": rated(2.5, {
+        factors: ["rain", "rush_hour"],
+        crash_history: i93Crash,
+      }),
+      "ex-storrow": rated(4, { factors: ["busy_arterials"] }),
+      "ex-massave": rated(1.5, { factors: ["heavy_rain", "night_driving"] }),
+      "ex-mcgrath": rated(3, { factors: ["divided_highway"] }),
     },
   };
 }

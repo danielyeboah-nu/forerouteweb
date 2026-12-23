@@ -52,12 +52,17 @@ web/
 │       └── difficulty/route.ts   # mock or DIFFICULTY_API_URL proxy
 ├── components/
 │   ├── difficulty/StarRating.tsx
+│   ├── difficulty/WhyThisRating.tsx
 │   ├── routes/DriveStackBand.tsx
+│   ├── routes/TripWeatherTimeline.tsx
+│   ├── routes/CrashyStretches.tsx
 │   ├── SearchForm.tsx
 │   ├── BrandLogo.tsx
 │   └── ThemeBrandLogo.tsx
 ├── lib/
 │   ├── difficulty/               # FR-9 client, mapper, mock, proxy
+│   ├── tripWeather/              # timeline stops + Open-Meteo forecast
+│   ├── crashyStretches/          # visibility + road/town labels
 │   ├── geocode/mockLookup.ts
 │   ├── ui/tokens.ts
 │   ├── types.ts

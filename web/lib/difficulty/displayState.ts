@@ -1,11 +1,24 @@
-import type { DifficultyResponse, DifficultyStars } from "./contract";
+import type {
+  CrashHistory,
+  DifficultyResponse,
+  DifficultyStars,
+} from "./contract";
 import { isDifficultyStars } from "./stars";
 
 export type NotEnoughDataHint = "outsideCoverage" | "tryAgain";
 
 export type DifficultyDisplayState =
-  | { kind: "rated"; stars: DifficultyStars }
-  | { kind: "notEnoughData"; hint: NotEnoughDataHint }
+  | {
+      kind: "rated";
+      stars: DifficultyStars;
+      factors?: string[];
+      crash_history?: CrashHistory;
+    }
+  | {
+      kind: "notEnoughData";
+      hint: NotEnoughDataHint;
+      crash_history?: CrashHistory;
+    }
   | { kind: "loading" };
 
 export class DifficultyContractError extends Error {
@@ -52,7 +65,13 @@ export function mapDifficultyToDisplayState(
     const response = input.response as {
       stars: unknown;
       reason: string;
+      factors?: string[];
+      crash_history?: CrashHistory;
     };
+    const crash =
+      response.crash_history !== undefined
+        ? { crash_history: response.crash_history }
+        : {};
 
     if (response.reason === "ok") {
       if (!isDifficultyStars(response.stars)) {
@@ -60,7 +79,11 @@ export function mapDifficultyToDisplayState(
           `ok response with stars outside half-star enum: ${String(response.stars)}`,
         );
       }
-      return { kind: "rated", stars: response.stars };
+      const factors =
+        Array.isArray(response.factors) && response.factors.length > 0
+          ? { factors: response.factors }
+          : {};
+      return { kind: "rated", stars: response.stars, ...factors, ...crash };
     }
 
     if (response.stars !== null) {
@@ -70,10 +93,10 @@ export function mapDifficultyToDisplayState(
     }
 
     if (response.reason === "out_of_coverage") {
-      return { kind: "notEnoughData", hint: "outsideCoverage" };
+      return { kind: "notEnoughData", hint: "outsideCoverage", ...crash };
     }
     if (response.reason === "model_unavailable") {
-      return { kind: "notEnoughData", hint: "tryAgain" };
+      return { kind: "notEnoughData", hint: "tryAgain", ...crash };
     }
     return contractFallback(`unknown reason: ${String(response.reason)}`);
   }

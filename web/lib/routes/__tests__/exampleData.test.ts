@@ -14,7 +14,10 @@ describe("New England example data", () => {
     const ratings = new Map(Object.entries(pack.ratings));
     const easiest = easiestDriveIds(ratings);
     expect(easiest.has("ex-storrow")).toBe(true);
-    expect(pack.ratings["ex-storrow"]).toEqual({ kind: "rated", stars: 4 });
+    expect(pack.ratings["ex-storrow"]).toMatchObject({
+      kind: "rated",
+      stars: 4,
+    });
   });
 
   it("marks NY-22 as outside coverage for the Berkshires example", () => {
@@ -23,6 +26,6 @@ describe("New England example data", () => {
       kind: "notEnoughData",
       hint: "outsideCoverage",
     });
-    expect(pack.ratings["ex-us7"]).toEqual({ kind: "rated", stars: 4.5 });
+    expect(pack.ratings["ex-us7"]).toMatchObject({ kind: "rated", stars: 4.5 });
   });
 });

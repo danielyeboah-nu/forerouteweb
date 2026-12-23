@@ -3,14 +3,22 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { ThemeBrandLogo } from "@/components/ThemeBrandLogo";
 import { SearchForm, type SearchPayload } from "@/components/SearchForm";
-import { DriveStackBand } from "@/components/routes/DriveStackBand";
-import { RouteStopStrip } from "@/components/routes/RouteStopStrip";
+import {
+  DriveStackBand,
+  type DriveStackBandHandle,
+} from "@/components/routes/DriveStackBand";
+import { CrashyStretches } from "@/components/routes/CrashyStretches";
+import { TripWeatherTimeline } from "@/components/routes/TripWeatherTimeline";
 import { RoutesLoadError } from "@/components/routes/RoutesLoadError";
 import {
   DifficultyLegendLink,
   DifficultyScaleLine,
 } from "@/components/routes/DifficultyLegend";
-import type { DifficultyDisplayState } from "@/lib/difficulty";
+import type {
+  CrashHistory,
+  CrashHistoryStretch,
+  DifficultyDisplayState,
+} from "@/lib/difficulty";
 import {
   departureTimeWithOffset,
   difficultyRequestForRoute,
@@ -30,6 +38,16 @@ import { STRINGS } from "@/lib/ui/tokens";
 
 type ExampleMode = "boston" | "outside" | null;
 
+function crashHistoryFromState(
+  state: DifficultyDisplayState | undefined,
+): CrashHistory | undefined {
+  if (!state) return undefined;
+  if (state.kind === "rated" || state.kind === "notEnoughData") {
+    return state.crash_history;
+  }
+  return undefined;
+}
+
 export default function HomePage() {
   const [data, setData] = useState<RoutesResponse | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -45,6 +63,7 @@ export default function HomePage() {
   const [exampleMode, setExampleMode] = useState<ExampleMode>(null);
   const gateRef = useRef<DifficultyRequestGate | null>(null);
   if (!gateRef.current) gateRef.current = createDifficultyRequestGate();
+  const stackRef = useRef<DriveStackBandHandle | null>(null);
 
   const loadDifficulty = useCallback(
     async (routes: RoutesResponse["routes"], dep: string) => {
@@ -156,6 +175,11 @@ export default function HomePage() {
   const destName = selected?.end.name ?? lastPayload?.to ?? "Destination";
 
   const ratingMap = useMemo(() => ratings, [ratings]);
+  const selectedRating = selectedId ? ratings.get(selectedId) : undefined;
+  const selectedCrash = crashHistoryFromState(selectedRating);
+  const selectedStretches: CrashHistoryStretch[] =
+    selectedCrash?.status === "ok" ? selectedCrash.stretches.slice(0, 3) : [];
+  const ratingsLoading = selectedRating?.kind === "loading";
 
   return (
     <main className="fr-shell">
@@ -210,18 +234,33 @@ export default function HomePage() {
           </div>
 
           <DriveStackBand
+            ref={stackRef}
             routes={data.routes}
             selectedId={selectedId}
             onSelect={setSelectedId}
             ratings={ratingMap}
             departureTime={departureTime}
+            selectedCrashStretches={selectedStretches}
             onRetryDifficulty={() => {
               if (data) void loadDifficulty(data.routes, departureTime);
             }}
           />
 
           {selected ? (
-            <RouteStopStrip route={selected} departureTime={departureTime} />
+            <div className="fr-route-details">
+              <CrashyStretches
+                crashHistory={selectedCrash}
+                route={selected}
+                loading={ratingsLoading}
+                onFocusStretch={(stretch) => {
+                  stackRef.current?.focusCrashStretch(stretch);
+                }}
+              />
+              <TripWeatherTimeline
+                route={selected}
+                departureTime={departureTime}
+              />
+            </div>
           ) : null}
         </>
       ) : null}

@@ -244,6 +244,7 @@ export async function POST(req: Request) {
       totalDistance: alt.distance,
       estimatedDuration: alt.duration,
       risk: routeRisk,
+      steps: alt.steps,
     });
   }
 

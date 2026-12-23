@@ -1,14 +1,46 @@
 import type { LngLat, RoadType } from "./types";
 
+export interface MapboxRouteStep {
+  /** Cumulative distance along the route at the end of this step (meters). */
+  endDistanceM: number;
+  name: string;
+  ref?: string;
+}
+
 export interface MapboxRoute {
   name: string;
   distance: number; // meters
   duration: number; // seconds
   geometry: [number, number][]; // [lng, lat]
+  steps?: MapboxRouteStep[];
 }
 
 const DIRECTIONS_URL =
   "https://api.mapbox.com/directions/v5/mapbox/driving";
+
+function stepsFromLegs(
+  legs: Array<{
+    steps?: Array<{
+      distance: number;
+      name?: string;
+      ref?: string;
+    }>;
+  }>,
+): MapboxRouteStep[] {
+  const steps: MapboxRouteStep[] = [];
+  let cum = 0;
+  for (const leg of legs) {
+    for (const step of leg.steps ?? []) {
+      cum += step.distance ?? 0;
+      steps.push({
+        endDistanceM: cum,
+        name: step.name ?? "",
+        ref: step.ref || undefined,
+      });
+    }
+  }
+  return steps;
+}
 
 export async function fetchAlternatives(
   start: LngLat,
@@ -18,7 +50,7 @@ export async function fetchAlternatives(
   const coords = `${start.lng},${start.lat};${end.lng},${end.lat}`;
   const url =
     `${DIRECTIONS_URL}/${coords}` +
-    `?alternatives=true&geometries=geojson&overview=full&steps=false` +
+    `?alternatives=true&geometries=geojson&overview=full&steps=true` +
     `&access_token=${encodeURIComponent(token)}`;
 
   const res = await fetch(url, { cache: "no-store" });
@@ -30,14 +62,44 @@ export async function fetchAlternatives(
       distance: number;
       duration: number;
       geometry: { coordinates: [number, number][] };
+      legs?: Array<{
+        steps?: Array<{ distance: number; name?: string; ref?: string }>;
+      }>;
     }>;
   };
-  return data.routes.map((r, i) => ({
-    name: i === 0 ? "Fastest Route" : `Alternate ${i}`,
-    distance: r.distance,
-    duration: r.duration,
-    geometry: r.geometry.coordinates,
-  }));
+  return data.routes.map((r, i) => {
+    const steps = r.legs ? stepsFromLegs(r.legs) : undefined;
+    // Prefer a highway ref from the longest step for the route display name.
+    let name = i === 0 ? "Fastest Route" : `Alternate ${i}`;
+    if (steps && steps.length > 0) {
+      const withRef = [...steps]
+        .filter((s) => s.ref)
+        .sort((a, b) => b.endDistanceM - a.endDistanceM);
+      // Pick the ref that covers the most distance (approx by step length).
+      let bestRef: string | null = null;
+      let bestLen = 0;
+      let prev = 0;
+      for (const s of steps) {
+        const len = s.endDistanceM - prev;
+        prev = s.endDistanceM;
+        if (s.ref && len > bestLen) {
+          bestLen = len;
+          bestRef = s.ref.split(";")[0].trim().replace(/\s+/g, "-");
+        }
+      }
+      if (bestRef) name = `via ${bestRef}`;
+      else if (withRef[0]?.ref) {
+        name = `via ${withRef[0].ref.split(";")[0].trim().replace(/\s+/g, "-")}`;
+      }
+    }
+    return {
+      name,
+      distance: r.distance,
+      duration: r.duration,
+      geometry: r.geometry.coordinates,
+      steps,
+    };
+  });
 }
 
 export async function geocode(
