@@ -161,7 +161,7 @@ export function DriveStackBand({
             {selected ? (
               <>
                 <p className="fr-route-col__departure">
-                  {STRINGS["difficulty.scale.short"].split("·")[0].trim()}
+                  {STRINGS["difficulty.scale.short"]}
                   {" · "}
                   {STRINGS["difficulty.departureLine"].replace(
                     "{time}",

@@ -29,5 +29,16 @@ export {
   fetchDifficultyDisplayState,
 } from "./client";
 
+export {
+  createDifficultyRequestGate,
+  type DifficultyRequestGate,
+} from "./requestGate";
+
+export {
+  difficultyApiBaseUrl,
+  modelUnavailableFallback,
+  proxyDifficultyUpstream,
+} from "./proxyUpstream";
+
 export const THRESHOLDS_VERSION = "stars-v1-provisional";
 export const MODEL_VERSION = "mock-1";

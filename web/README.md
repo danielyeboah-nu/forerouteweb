@@ -1,6 +1,6 @@
 # ForeRouteWeb — Next.js frontend
 
-The web UI and API orchestrator for ForeRoute. Calls Mapbox (Directions + Geocoding), OpenWeatherMap, and the MLflow model server (`mlflow models serve`) — no FastAPI in the loop.
+The web UI and API orchestrator for ForeRoute. Calls Mapbox (Directions + Geocoding), OpenWeatherMap, and the MLflow model server (`mlflow models serve`) — no FastAPI in the loop for `/api/routes`. Difficulty ratings use the FR-9 contract via mock fixtures or a live `foreroute-api` proxy.
 
 ## Setup
 
@@ -10,6 +10,10 @@ cp .env.local.example .env.local
 #   NEXT_PUBLIC_MAPBOX_TOKEN
 #   OPENWEATHER_API_KEY
 #   MLFLOW_SERVE_URL (default: http://localhost:5001/invocations)
+# Optional live difficulty:
+#   DIFFICULTY_API_URL=http://localhost:8000
+# Or mock fixtures:
+#   DIFFICULTY_MOCK_ENABLED=true
 
 npm install
 npm run dev
@@ -20,14 +24,18 @@ The MLflow model server must already be running (`cd ../ml && make serve`). If `
 
 ## Routes
 
-- `POST /api/routes` — body `{ from, to }` (city names or `fromLngLat`/`toLngLat`). Returns ranked-by-risk alternatives with per-segment weather, rule-based risk score, and (when MLflow is reachable) ML hazard probability.
-- `POST /api/difficulty` — **mock** difficulty API (requires `DIFFICULTY_MOCK_ENABLED=true`). Deterministic per `fixture_id`. See `docs/difficulty-mock-fixtures.md`. Does not change `/api/routes` behavior.
-- `/difficulty-mock` — small QA page for mock fixtures (same env flag).
+- `POST /api/routes` — body `{ from, to }` (city names or `fromLngLat`/`toLngLat`). Unknown place names return `location_not_found` (no silent Boston fallback).
+- `POST /api/difficulty` — FR-9 difficulty API:
+  - `DIFFICULTY_MOCK_ENABLED=true` → deterministic fixtures (`docs/difficulty-mock-fixtures.md`)
+  - else `DIFFICULTY_API_URL` → proxies to `${DIFFICULTY_API_URL}/v1/difficulty`
+  - else → 404
+- `/difficulty-mock` — small QA page for mock fixtures (mock flag only).
 
 ## Module boundaries
 
-- `lib/difficulty/` — only runtime scoring / star-mapping module (skeleton in this merge).
+- `lib/difficulty/` — contract types, display-state mapper, mock fixtures, upstream proxy.
 - `components/difficulty/` — reusable `StarRating` UI (renders `DifficultyDisplayState` only).
+- `components/routes/` — Drive Stack band, stop strip, legend, load-error panel.
 - Do not import `ml/` from UI components.
 
 ## File map
@@ -36,21 +44,22 @@ The MLflow model server must already be running (`cd ../ml && make serve`). If `
 web/
 ├── app/
 │   ├── layout.tsx
-│   ├── page.tsx                  # client home (search + map + cards + detail)
+│   ├── page.tsx                  # Drive Stack home (search + example data)
 │   ├── difficulty-mock/page.tsx  # QA helper for mock fixtures
-│   ├── globals.css
+│   ├── globals.css               # light/dark tokens
 │   └── api/
-│       ├── routes/route.ts       # orchestrator: Mapbox → Weather → MLflow → score
-│       └── difficulty/route.ts   # mock POST /api/difficulty
+│       ├── routes/route.ts
+│       └── difficulty/route.ts   # mock or DIFFICULTY_API_URL proxy
 ├── components/
 │   ├── difficulty/StarRating.tsx
+│   ├── routes/DriveStackBand.tsx
 │   ├── SearchForm.tsx
-│   ├── MapView.tsx
-│   ├── RouteCard.tsx
-│   ├── RouteDetail.tsx
-│   └── RiskBadge.tsx
+│   ├── BrandLogo.tsx
+│   └── ThemeBrandLogo.tsx
 ├── lib/
-│   ├── difficulty/               # scoring skeleton + mock fixtures
+│   ├── difficulty/               # FR-9 client, mapper, mock, proxy
+│   ├── geocode/mockLookup.ts
+│   ├── ui/tokens.ts
 │   ├── types.ts
 │   ├── risk.ts
 │   ├── mapbox.ts
@@ -58,4 +67,3 @@ web/
 │   └── mlflow.ts
 └── ...
 ```
-

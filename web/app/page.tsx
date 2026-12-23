@@ -17,6 +17,10 @@ import {
   fetchDifficultyDisplayState,
 } from "@/lib/difficulty/client";
 import {
+  createDifficultyRequestGate,
+  type DifficultyRequestGate,
+} from "@/lib/difficulty/requestGate";
+import {
   exampleBostonDrive,
   exampleOutsideCoverage,
 } from "@/lib/routes/exampleData";
@@ -31,6 +35,7 @@ export default function HomePage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [routeError, setRouteError] = useState(false);
+  const [locationError, setLocationError] = useState<string | null>(null);
   const [lastPayload, setLastPayload] = useState<SearchPayload | null>(null);
   const [departureTime, setDepartureTime] = useState(() => departureTimeWithOffset());
   const [weatherLabel, setWeatherLabel] = useState<string | null>(null);
@@ -38,13 +43,13 @@ export default function HomePage() {
     () => new Map(),
   );
   const [exampleMode, setExampleMode] = useState<ExampleMode>(null);
-  const abortRef = useRef<AbortController | null>(null);
+  const gateRef = useRef<DifficultyRequestGate | null>(null);
+  if (!gateRef.current) gateRef.current = createDifficultyRequestGate();
 
   const loadDifficulty = useCallback(
     async (routes: RoutesResponse["routes"], dep: string) => {
-      abortRef.current?.abort();
-      const controller = new AbortController();
-      abortRef.current = controller;
+      const gate = gateRef.current!;
+      const { signal, isCurrent } = gate.begin();
 
       setRatings(
         new Map(routes.map((r) => [r.id, { kind: "loading" as const }])),
@@ -55,12 +60,12 @@ export default function HomePage() {
         routes.map(async (route) => {
           const state = await fetchDifficultyDisplayState(
             difficultyRequestForRoute(route, dep),
-            { signal: controller.signal },
+            { signal },
           );
-          if (!controller.signal.aborted) next.set(route.id, state);
+          if (isCurrent()) next.set(route.id, state);
         }),
       );
-      if (!controller.signal.aborted) setRatings(new Map(next));
+      if (isCurrent()) setRatings(new Map(next));
     },
     [],
   );
@@ -68,6 +73,7 @@ export default function HomePage() {
   async function search(payload: SearchPayload) {
     setLoading(true);
     setRouteError(false);
+    setLocationError(null);
     setSelectedId(null);
     setExampleMode(null);
     setLastPayload(payload);
@@ -81,6 +87,20 @@ export default function HomePage() {
         body: JSON.stringify(payload),
       });
       if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as {
+          error?: string;
+          message?: string;
+        };
+        if (body.error === "location_not_found" || res.status === 400) {
+          setLocationError(
+            body.message ??
+              "Could not find that place. Check the name and try again.",
+          );
+          setData(null);
+          setRatings(new Map());
+          gateRef.current?.cancel();
+          return;
+        }
         setRouteError(true);
         setData(null);
         return;
@@ -109,9 +129,14 @@ export default function HomePage() {
   }
 
   function loadExample(mode: "boston" | "outside") {
+    // Invalidate any in-flight live difficulty fetch so it cannot overwrite
+    // example ratings (or leave them stuck on loading skeletons).
+    gateRef.current?.cancel();
+
     const pack =
       mode === "boston" ? exampleBostonDrive() : exampleOutsideCoverage();
     setRouteError(false);
+    setLocationError(null);
     setExampleMode(mode);
     setLoading(false);
     setData(pack.response);
@@ -145,6 +170,15 @@ export default function HomePage() {
           Example data
         </button>
       </header>
+
+      {locationError ? (
+        <div className="fr-routes-error" role="status">
+          <div>
+            <h2 className="fr-routes-error__title">Place not found</h2>
+            <p className="fr-routes-error__body">{locationError}</p>
+          </div>
+        </div>
+      ) : null}
 
       {routeError ? (
         <RoutesLoadError
@@ -192,7 +226,7 @@ export default function HomePage() {
         </>
       ) : null}
 
-      {!data && !loading && !routeError ? (
+      {!data && !loading && !routeError && !locationError ? (
         <p style={{ color: "var(--fr-text-secondary)", fontSize: 14 }}>
           Search New England routes (ME, MA, CT, VT, RI), or load example data to
           preview difficulty stars.

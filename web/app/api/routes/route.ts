@@ -11,6 +11,7 @@ import { scoreBatch, type MlInput } from "@/lib/mlflow";
 import { scoreRoute, scoreSegment } from "@/lib/risk";
 import { crashesNear } from "@/lib/crashDensity";
 import { annotateMlVerdicts } from "@/lib/mlVerdictServer";
+import { resolveMockPlace } from "@/lib/geocode/mockLookup";
 import type {
   LngLat,
   Route,
@@ -82,24 +83,8 @@ async function resolveEndpoint(
       console.warn("[geocode] falling back to mock:", err);
     }
   }
-  // Mock geocoding: New England places first; unknown queries stay labelled as entered
-  const lookup: Record<string, LngLat> = {
-    boston: { lng: -71.0589, lat: 42.3601, name: "Boston, MA" },
-    "davis square": { lng: -71.122, lat: 42.396, name: "Davis Square, Somerville, MA" },
-    seaport: { lng: -71.043, lat: 42.352, name: "Seaport, Boston, MA" },
-    portland: { lng: -70.2558, lat: 43.6591, name: "Portland, ME" },
-    "portland me": { lng: -70.2558, lat: 43.6591, name: "Portland, ME" },
-    hartford: { lng: -72.6851, lat: 41.7658, name: "Hartford, CT" },
-    providence: { lng: -71.4128, lat: 41.824, name: "Providence, RI" },
-    burlington: { lng: -73.2121, lat: 44.4759, name: "Burlington, VT" },
-    pittsfield: { lng: -73.254, lat: 42.45, name: "Pittsfield, MA" },
-    "great barrington": { lng: -73.362, lat: 42.196, name: "Great Barrington, MA" },
-    manchester: { lng: -71.4548, lat: 42.9956, name: "Manchester, NH" },
-    "new york": { lng: -74.006, lat: 40.7128, name: "New York, NY" },
-    nyc: { lng: -74.006, lat: 40.7128, name: "New York, NY" },
-  };
-  const key = query.toLowerCase().trim();
-  return lookup[key] ?? { lng: -71.0589, lat: 42.3601, name: query };
+  // Mock geocoding only for known places — never invent Boston for unknowns.
+  return resolveMockPlace(query);
 }
 
 export async function POST(req: Request) {
@@ -112,7 +97,19 @@ export async function POST(req: Request) {
   const start = await resolveEndpoint(body.from, body.fromLngLat, mapboxToken);
   const end = await resolveEndpoint(body.to, body.toLngLat, mapboxToken);
   if (!start || !end) {
-    return NextResponse.json({ error: "Could not resolve from/to" }, { status: 400 });
+    const which =
+      !start && !end
+        ? "origin or destination"
+        : !start
+          ? "origin"
+          : "destination";
+    return NextResponse.json(
+      {
+        error: "location_not_found",
+        message: `Could not find that ${which}. Check the place name and try again.`,
+      },
+      { status: 400 },
+    );
   }
 
   const source: RoutesResponse["source"] = {

@@ -3,6 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import mapboxgl, { type Map as MapboxMap, type Marker } from "mapbox-gl";
 import type { Route } from "@/lib/types";
+import { COLOR } from "@/lib/ui/tokens";
+
+function routeLineColor(): string {
+  if (typeof window === "undefined") return COLOR.light["route.line"];
+  const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+  return dark ? COLOR.dark["route.line"] : COLOR.light["route.line"];
+}
 
 interface RouteMapBandProps {
   route: Route;
@@ -84,7 +91,7 @@ export function RouteMapBand({ route, interactive = false }: RouteMapBandProps) 
           source: sourceId,
           layout: { "line-join": "round", "line-cap": "round" },
           paint: {
-            "line-color": "#0f7867",
+            "line-color": routeLineColor(),
             "line-width": 4,
           },
         });
