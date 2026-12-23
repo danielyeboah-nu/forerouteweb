@@ -35,6 +35,8 @@ CI fails if the schema changes without regenerating types (drift check).
 - `thresholds_version`: star-threshold artifact version; **also serves as the mapping version** (no separate `mapping_version` field).
 - `model_version`.
 - **No per-segment stars.**
+- Optional `factors` (ok only): 1–2 non-empty strings. Omitted when `reason != ok`.
+- Optional `crash_history` (any reason): `CrashHistory` oneOf — `status: "ok"` with stretches metadata, or `status: "unavailable"` with **no** `stretches` key. Keeps `additionalProperties: false` so validators never reject well-formed crash history on partial-coverage / model-unavailable responses.
 - Generated Swift types are **public Codable** structs with snake_case `CodingKeys` and schema-matching enum raw values (see `./generate.sh`). Copies land in `swift-roundtrip/Sources/` and `ios/Packages/DifficultyAPI/Sources/DifficultyAPI/`.
 - Generated TypeScript keeps ISO datetimes as `string` (`--no-date-times`) and is copied to `web/lib/difficulty/generated.ts` for Next.
 
