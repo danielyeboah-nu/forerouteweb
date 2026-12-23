@@ -11,10 +11,7 @@ import {
 import { crashyVisibility } from "@/lib/crashyStretches/visibility";
 import type { Route } from "@/lib/types";
 import { STRINGS } from "@/lib/ui/tokens";
-import {
-  stepsFromRouteSegments,
-  type RouteStep,
-} from "@/lib/tripWeather/roadAtDistance";
+import { routeStepsFor } from "@/lib/tripWeather/roadAtDistance";
 
 export interface CrashyStretchesProps {
   crashHistory: CrashHistory | null | undefined;
@@ -23,11 +20,6 @@ export interface CrashyStretchesProps {
   timelineTowns?: TimelineTown[];
   loading?: boolean;
   onFocusStretch?: (stretch: CrashHistoryStretch, index: number) => void;
-}
-
-function routeSteps(route: Route): RouteStep[] {
-  if (route.steps && route.steps.length > 0) return route.steps;
-  return stepsFromRouteSegments(route);
 }
 
 export function CrashyStretches({
@@ -39,7 +31,7 @@ export function CrashyStretches({
 }: CrashyStretchesProps) {
   const headingId = useId();
   const visibility = crashyVisibility(crashHistory, { loading });
-  const steps = useMemo(() => routeSteps(route), [route]);
+  const steps = useMemo(() => routeStepsFor(route), [route]);
   const towns = timelineTowns ?? [];
 
   if (visibility.mode === "hidden") return null;

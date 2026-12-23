@@ -674,6 +674,36 @@ body {
   color: var(--fr-text-secondary);
 }
 
+.fr-map-band-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+.fr-map-crash-legend {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--fr-surface-panel) 92%, transparent);
+  border: 1px solid var(--fr-border-hairline);
+  color: var(--fr-text-secondary);
+  font-size: 11px;
+  line-height: 14px;
+  pointer-events: none;
+}
+.fr-map-crash-legend__swatch {
+  width: 14px;
+  height: 3px;
+  border-radius: 1px;
+  background: var(--fr-brand-pin);
+  box-shadow: 0 0 0 1.5px var(--fr-brand-pin-stroke);
+  flex-shrink: 0;
+}
 .fr-map-start-ring {
   width: 14px;
   height: 14px;

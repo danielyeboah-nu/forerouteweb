@@ -47,4 +47,10 @@ describe("formatDifficultyFactors", () => {
       formatDifficultyFactors(["rain", "rush_hour", "night_driving"]),
     ).toBe("Wet roads and rain, rush-hour traffic");
   });
+
+  it("ignores inherited prototype keys like __proto__ and constructor", () => {
+    expect(
+      formatDifficultyFactors(["__proto__", "constructor", "rain"]),
+    ).toBe("Wet roads and rain");
+  });
 });

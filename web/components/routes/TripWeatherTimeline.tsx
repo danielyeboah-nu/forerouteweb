@@ -5,6 +5,10 @@ import type { Route } from "@/lib/types";
 import { formatDepartureClock } from "@/lib/ui/distance";
 import { STRINGS } from "@/lib/ui/tokens";
 import {
+  townsFromTimelinePlaces,
+  type TimelineTown,
+} from "@/lib/crashyStretches/labels";
+import {
   buildTripWeatherStops,
   midRouteSamplePoints,
   type TimelineStop,
@@ -17,14 +21,13 @@ import {
 } from "@/lib/tripWeather/conditions";
 import { fetchStopForecast } from "@/lib/tripWeather/openMeteo";
 import { reverseGeocodeTown } from "@/lib/tripWeather/reverseGeocodeCache";
-import {
-  stepsFromRouteSegments,
-  type RouteStep,
-} from "@/lib/tripWeather/roadAtDistance";
+import { routeStepsFor } from "@/lib/tripWeather/roadAtDistance";
 
 export interface TripWeatherTimelineProps {
   route: Route;
   departureTime: string;
+  /** Emits resolved timeline towns for crashy-stretch road/town labels. */
+  onTownsResolved?: (towns: TimelineTown[]) => void;
 }
 
 type StopWeather =
@@ -44,21 +47,17 @@ function viaLabel(routeName: string): string {
   return STRINGS["tripWeather.via"].replace("{route}", cleaned || routeName);
 }
 
-function routeSteps(route: Route): RouteStep[] {
-  if (route.steps && route.steps.length > 0) return route.steps;
-  return stepsFromRouteSegments(route);
-}
-
 export function TripWeatherTimeline({
   route,
   departureTime,
+  onTownsResolved,
 }: TripWeatherTimelineProps) {
   const [stops, setStops] = useState<TimelineStop[] | null>(null);
   const [weatherByIdx, setWeatherByIdx] = useState<StopWeather[]>([]);
   const [routeUnavailable, setRouteUnavailable] = useState(false);
   const [currentOnly, setCurrentOnly] = useState(false);
 
-  const steps = useMemo(() => routeSteps(route), [route]);
+  const steps = useMemo(() => routeStepsFor(route), [route]);
 
   useEffect(() => {
     const ac = new AbortController();
@@ -68,6 +67,7 @@ export function TripWeatherTimeline({
       setStops(null);
       setWeatherByIdx([]);
       setRouteUnavailable(false);
+      onTownsResolved?.([]);
 
       const token = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
       const samples = midRouteSamplePoints(route);
@@ -88,6 +88,7 @@ export function TripWeatherTimeline({
         steps,
       });
       setStops(built);
+      onTownsResolved?.(townsFromTimelinePlaces(built));
       setWeatherByIdx(built.map(() => ({ status: "loading" })));
 
       const dep = new Date(departureTime);
@@ -122,10 +123,10 @@ export function TripWeatherTimeline({
       const allBad = results.every((r) => r.status === "unavailable");
       setRouteUnavailable(allBad);
       setWeatherByIdx(results);
-      // Current-only heuristic: every sample hour is within ~90 min of now.
       const now = Date.now();
       setCurrentOnly(
-        results.every((r) => r.status === "ok") &&
+        !allBad &&
+          results.every((r) => r.status === "ok") &&
           Math.abs(dep.getTime() - now) < 90 * 60_000,
       );
     }
@@ -135,6 +136,8 @@ export function TripWeatherTimeline({
       cancelled = true;
       ac.abort();
     };
+    // onTownsResolved is intentionally omitted — parents pass stable callbacks.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route, departureTime, steps]);
 
   const loading = stops === null;
@@ -164,6 +167,11 @@ export function TripWeatherTimeline({
         <span className="fr-trip-weather__via">{viaLabel(route.name)}</span>
       </header>
       <p className="fr-trip-weather__subtitle">{subtitle}</p>
+      {routeUnavailable && !loading ? (
+        <p className="fr-trip-weather__unavailable" role="status">
+          {STRINGS["tripWeather.unavailable.route"]}
+        </p>
+      ) : null}
       {summaryNone ? (
         <p className="fr-trip-weather__summary">
           {STRINGS["tripWeather.summary.none"]}
@@ -188,14 +196,12 @@ export function TripWeatherTimeline({
             </li>
           ))}
         </ol>
-      ) : routeUnavailable ? (
-        <p className="fr-trip-weather__unavailable" role="status">
-          {STRINGS["tripWeather.unavailable.route"]}
-        </p>
       ) : (
         <ol className="fr-trip-weather__list">
           {(stops ?? []).map((stop, i) => {
-            const weather = weatherByIdx[i] ?? { status: "loading" as const };
+            const weather = routeUnavailable
+              ? ({ status: "unavailable" } as const)
+              : (weatherByIdx[i] ?? { status: "loading" as const });
             const isLast = i === (stops?.length ?? 0) - 1;
             const dotClass =
               stop.kind === "origin"
@@ -217,7 +223,13 @@ export function TripWeatherTimeline({
                       {stop.arrivalLabel}
                     </span>
                   </div>
-                  <StopWeatherLine weather={weather} road={stop.road} />
+                  {!routeUnavailable ? (
+                    <StopWeatherLine weather={weather} road={stop.road} />
+                  ) : stop.road ? (
+                    <div className="fr-trip-weather__meta">
+                      <span className="fr-trip-weather__road">{stop.road}</span>
+                    </div>
+                  ) : null}
                 </div>
               </li>
             );
@@ -258,7 +270,6 @@ function StopWeatherLine({
     weather.surfaceLabel,
   ];
   if (weather.afterDark) parts.push(STRINGS["tripWeather.afterDark"]);
-  // Road shown as its own clause when present — not middot-joined with weather.
   return (
     <div className="fr-trip-weather__meta">
       {road ? <span className="fr-trip-weather__road">{road}</span> : null}

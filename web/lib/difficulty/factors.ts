@@ -30,7 +30,8 @@ const PROPER_NOUN_SECOND = new Set<string>([
 ]);
 
 function labelForCode(code: string): string | null {
-  if (!(code in FACTOR_LABELS)) return null;
+  // Object.hasOwn ignores inherited keys like "__proto__" / "constructor".
+  if (!Object.hasOwn(FACTOR_LABELS, code)) return null;
   return FACTOR_LABELS[code as DifficultyFactorCode] ?? null;
 }
 

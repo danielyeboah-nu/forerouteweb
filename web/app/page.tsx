@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ThemeBrandLogo } from "@/components/ThemeBrandLogo";
 import { SearchForm, type SearchPayload } from "@/components/SearchForm";
 import {
@@ -28,6 +28,7 @@ import {
   createDifficultyRequestGate,
   type DifficultyRequestGate,
 } from "@/lib/difficulty/requestGate";
+import type { TimelineTown } from "@/lib/crashyStretches/labels";
 import {
   exampleBostonDrive,
   exampleOutsideCoverage,
@@ -61,9 +62,14 @@ export default function HomePage() {
     () => new Map(),
   );
   const [exampleMode, setExampleMode] = useState<ExampleMode>(null);
+  const [timelineTowns, setTimelineTowns] = useState<TimelineTown[]>([]);
   const gateRef = useRef<DifficultyRequestGate | null>(null);
   if (!gateRef.current) gateRef.current = createDifficultyRequestGate();
   const stackRef = useRef<DriveStackBandHandle | null>(null);
+
+  const onTownsResolved = useCallback((towns: TimelineTown[]) => {
+    setTimelineTowns(towns);
+  }, []);
 
   const loadDifficulty = useCallback(
     async (routes: RoutesResponse["routes"], dep: string) => {
@@ -95,6 +101,7 @@ export default function HomePage() {
     setLocationError(null);
     setSelectedId(null);
     setExampleMode(null);
+    setTimelineTowns([]);
     setLastPayload(payload);
     const dep = departureTimeWithOffset();
     setDepartureTime(dep);
@@ -162,6 +169,7 @@ export default function HomePage() {
     setDepartureTime(pack.departureTime);
     setWeatherLabel(pack.weatherLabel);
     setSelectedId(pack.response.routes[0]?.id ?? null);
+    setTimelineTowns([]);
     setRatings(new Map(Object.entries(pack.ratings)));
   }
 
@@ -174,11 +182,18 @@ export default function HomePage() {
   const originName = selected?.start.name ?? lastPayload?.from ?? "Origin";
   const destName = selected?.end.name ?? lastPayload?.to ?? "Destination";
 
+  // Drop stale towns when the selected route changes; timeline re-fills them.
+  useEffect(() => {
+    setTimelineTowns([]);
+  }, [selectedId]);
+
   const ratingMap = useMemo(() => ratings, [ratings]);
   const selectedRating = selectedId ? ratings.get(selectedId) : undefined;
   const selectedCrash = crashHistoryFromState(selectedRating);
-  const selectedStretches: CrashHistoryStretch[] =
-    selectedCrash?.status === "ok" ? selectedCrash.stretches.slice(0, 3) : [];
+  const selectedStretches = useMemo<CrashHistoryStretch[]>(() => {
+    if (selectedCrash?.status !== "ok") return [];
+    return selectedCrash.stretches.slice(0, 3);
+  }, [selectedCrash]);
   const ratingsLoading = selectedRating?.kind === "loading";
 
   return (
@@ -251,6 +266,7 @@ export default function HomePage() {
               <CrashyStretches
                 crashHistory={selectedCrash}
                 route={selected}
+                timelineTowns={timelineTowns}
                 loading={ratingsLoading}
                 onFocusStretch={(stretch) => {
                   stackRef.current?.focusCrashStretch(stretch);
@@ -259,6 +275,7 @@ export default function HomePage() {
               <TripWeatherTimeline
                 route={selected}
                 departureTime={departureTime}
+                onTownsResolved={onTownsResolved}
               />
             </div>
           ) : null}

@@ -1,11 +1,6 @@
-import type { Route } from "@/lib/types";
+import type { Route, RouteStep } from "@/lib/types";
 
-export type RouteStep = {
-  /** Cumulative distance along the route at the end of this step (meters). */
-  endDistanceM: number;
-  name: string;
-  ref?: string;
-};
+export type { RouteStep };
 
 /** Prefer Mapbox step ref (I-95), then name, then route via label. */
 export function roadLabelFromStep(step: RouteStep | null | undefined): string | null {
@@ -54,4 +49,10 @@ export function stepsFromRouteSegments(route: Route): RouteStep[] {
     steps.push({ endDistanceM: cum, name });
   }
   return steps;
+}
+
+/** Shared step list for timeline + crashy-stretch road matching. */
+export function routeStepsFor(route: Route): RouteStep[] {
+  if (route.steps && route.steps.length > 0) return route.steps;
+  return stepsFromRouteSegments(route);
 }
