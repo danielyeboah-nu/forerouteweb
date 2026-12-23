@@ -28,6 +28,12 @@ export {
 export { isDifficultyStars, displayStarsText, a11yStarsText } from "./stars";
 
 export {
+  formatDifficultyFactors,
+  DIFFICULTY_FACTOR_CODES,
+  type DifficultyFactorCode,
+} from "./factors";
+
+export {
   departureTimeWithOffset,
   difficultyRequestForRoute,
   fetchDifficultyDisplayState,

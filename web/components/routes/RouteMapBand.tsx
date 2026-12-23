@@ -1,9 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import mapboxgl, { type Map as MapboxMap, type Marker } from "mapbox-gl";
+import type { CrashHistoryStretch } from "@/lib/difficulty";
+import { crashHighlightColorsForWindow } from "@/lib/routes/crashMapColors";
 import type { Route } from "@/lib/types";
 import { COLOR } from "@/lib/ui/tokens";
+import {
+  CrashStretchMapLegend,
+  crashLegendVisible,
+} from "./CrashStretchMapLegend";
 
 function routeLineColor(): string {
   if (typeof window === "undefined") return COLOR.light["route.line"];
@@ -11,17 +17,56 @@ function routeLineColor(): string {
   return dark ? COLOR.dark["route.line"] : COLOR.light["route.line"];
 }
 
+export interface RouteMapBandHandle {
+  focusStretch: (stretch: CrashHistoryStretch) => void;
+}
+
 interface RouteMapBandProps {
   route: Route;
   interactive?: boolean;
+  /** Amber overlays for crashy stretches on the selected route only. */
+  crashStretches?: CrashHistoryStretch[];
+  /** Prop ref — works with next/dynamic (forwardRef does not). */
+  handleRef?: MutableRefObject<RouteMapBandHandle | null>;
 }
 
+const CRASH_SOURCE = "fr-band-crash";
+const CRASH_CASING = "fr-band-crash-casing";
+const CRASH_CORE = "fr-band-crash-core";
+
 /** Non-interactive Mapbox band for the selected Drive Stack column. */
-export function RouteMapBand({ route, interactive = false }: RouteMapBandProps) {
+export function RouteMapBand({
+  route,
+  interactive = false,
+  crashStretches = [],
+  handleRef,
+}: RouteMapBandProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapboxMap | null>(null);
   const markersRef = useRef<Marker[]>([]);
   const [unavailable, setUnavailable] = useState(false);
+
+  useEffect(() => {
+    if (!handleRef) return;
+    handleRef.current = {
+      focusStretch(stretch: CrashHistoryStretch) {
+        const map = mapRef.current;
+        if (!map || stretch.geometry.length < 2) return;
+        const bounds = new mapboxgl.LngLatBounds();
+        for (const c of stretch.geometry) bounds.extend(c as [number, number]);
+        const reduced =
+          typeof window !== "undefined" &&
+          window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        map.fitBounds(bounds, {
+          padding: 48,
+          duration: reduced ? 0 : 600,
+        });
+      },
+    };
+    return () => {
+      handleRef.current = null;
+    };
+  }, [handleRef]);
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -70,6 +115,9 @@ export function RouteMapBand({ route, interactive = false }: RouteMapBandProps) 
 
     const paint = () => {
       try {
+        if (map.getLayer(CRASH_CORE)) map.removeLayer(CRASH_CORE);
+        if (map.getLayer(CRASH_CASING)) map.removeLayer(CRASH_CASING);
+        if (map.getSource(CRASH_SOURCE)) map.removeSource(CRASH_SOURCE);
         if (map.getLayer(layerId)) map.removeLayer(layerId);
         if (map.getSource(sourceId)) map.removeSource(sourceId);
         for (const m of markersRef.current) m.remove();
@@ -96,6 +144,50 @@ export function RouteMapBand({ route, interactive = false }: RouteMapBandProps) 
           },
         });
 
+        const stretches = crashStretches.filter((s) => s.geometry.length >= 2);
+        if (stretches.length > 0) {
+          const { core, casing } = crashHighlightColorsForWindow(
+            typeof window !== "undefined" ? window : undefined,
+          );
+          map.addSource(CRASH_SOURCE, {
+            type: "geojson",
+            data: {
+              type: "FeatureCollection",
+              features: stretches.map((s, i) => ({
+                type: "Feature",
+                properties: { i },
+                geometry: {
+                  type: "LineString",
+                  coordinates: s.geometry,
+                },
+              })),
+            },
+          });
+          // Navy casing (brand.pin.stroke), then amber core — never recolour the whole route.
+          map.addLayer({
+            id: CRASH_CASING,
+            type: "line",
+            source: CRASH_SOURCE,
+            layout: { "line-join": "round", "line-cap": "round" },
+            paint: {
+              "line-color": casing,
+              "line-width": 8,
+              "line-opacity": 0.85,
+            },
+          });
+          map.addLayer({
+            id: CRASH_CORE,
+            type: "line",
+            source: CRASH_SOURCE,
+            layout: { "line-join": "round", "line-cap": "round" },
+            paint: {
+              "line-color": core,
+              "line-width": 4,
+              "line-opacity": 0.95,
+            },
+          });
+        }
+
         const bounds = new mapboxgl.LngLatBounds();
         for (const c of route.geometry) bounds.extend(c as [number, number]);
         map.fitBounds(bounds, { padding: 28, duration: 0 });
@@ -106,7 +198,9 @@ export function RouteMapBand({ route, interactive = false }: RouteMapBandProps) 
           const startEl = document.createElement("div");
           startEl.className = "fr-map-start-ring";
           markersRef.current.push(
-            new mapboxgl.Marker({ element: startEl }).setLngLat(start as [number, number]).addTo(map),
+            new mapboxgl.Marker({ element: startEl })
+              .setLngLat(start as [number, number])
+              .addTo(map),
           );
         }
         if (end) {
@@ -125,7 +219,7 @@ export function RouteMapBand({ route, interactive = false }: RouteMapBandProps) 
 
     if (map.isStyleLoaded()) paint();
     else map.once("load", paint);
-  }, [route, unavailable]);
+  }, [route, unavailable, crashStretches]);
 
   if (unavailable) {
     return (
@@ -150,11 +244,15 @@ export function RouteMapBand({ route, interactive = false }: RouteMapBandProps) 
   }
 
   return (
-    <div
-      className="fr-map-band"
-      aria-hidden="true"
-      ref={containerRef}
-      style={{ width: "100%", height: "100%", borderRadius: 12, overflow: "hidden" }}
-    />
+    <div className="fr-map-band-wrap" aria-hidden="true">
+      <div
+        className="fr-map-band"
+        ref={containerRef}
+        style={{ width: "100%", height: "100%", borderRadius: 12, overflow: "hidden" }}
+      />
+      {crashLegendVisible(crashStretches) ? (
+        <CrashStretchMapLegend stretches={crashStretches} />
+      ) : null}
+    </div>
   );
 }

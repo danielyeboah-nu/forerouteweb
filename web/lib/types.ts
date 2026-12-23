@@ -72,6 +72,13 @@ export interface RouteSegment {
   risk: RiskScore;
 }
 
+/** Optional Mapbox Directions step for road-name matching along the route. */
+export interface RouteStep {
+  endDistanceM: number;
+  name: string;
+  ref?: string;
+}
+
 export interface Route {
   id: string;
   name: string;
@@ -82,6 +89,8 @@ export interface Route {
   totalDistance: number;
   estimatedDuration: number;
   risk: RiskScore;
+  /** Present when Directions was fetched with steps=true. */
+  steps?: RouteStep[];
 }
 
 export interface RoutesResponse {

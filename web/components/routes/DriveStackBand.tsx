@@ -1,9 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  forwardRef,
+  useImperativeHandle,
+} from "react";
 import dynamic from "next/dynamic";
 import { StarRating } from "@/components/difficulty/StarRating";
-import type { DifficultyDisplayState } from "@/lib/difficulty";
+import { WhyThisRating } from "@/components/difficulty/WhyThisRating";
+import type {
+  CrashHistoryStretch,
+  DifficultyDisplayState,
+} from "@/lib/difficulty";
 import { easiestDriveIds } from "@/lib/routes/easiestDrive";
 import type { Route } from "@/lib/types";
 import {
@@ -14,6 +25,7 @@ import {
 } from "@/lib/ui/distance";
 import { DRIVE_STACK, STRINGS } from "@/lib/ui/tokens";
 import { DifficultyScaleLine } from "./DifficultyLegend";
+import type { RouteMapBandHandle } from "./RouteMapBand";
 
 const RouteMapBand = dynamic(
   () => import("./RouteMapBand").then((m) => m.RouteMapBand),
@@ -27,6 +39,12 @@ export interface DriveStackBandProps {
   ratings: ReadonlyMap<string, DifficultyDisplayState>;
   departureTime: string;
   onRetryDifficulty?: () => void;
+  /** Crashy-stretch geometries for the selected route map overlay. */
+  selectedCrashStretches?: CrashHistoryStretch[];
+}
+
+export interface DriveStackBandHandle {
+  focusCrashStretch: (stretch: CrashHistoryStretch) => void;
 }
 
 function counterLabel(n: number, total: number): string {
@@ -35,31 +53,42 @@ function counterLabel(n: number, total: number): string {
     .replace("{total}", String(total));
 }
 
-export function DriveStackBand({
-  routes,
-  selectedId,
-  onSelect,
-  ratings,
-  departureTime,
-  onRetryDifficulty,
-}: DriveStackBandProps) {
+export const DriveStackBand = forwardRef<
+  DriveStackBandHandle,
+  DriveStackBandProps
+>(function DriveStackBand(
+  {
+    routes,
+    selectedId,
+    onSelect,
+    ratings,
+    departureTime,
+    onRetryDifficulty,
+    selectedCrashStretches = [],
+  },
+  ref,
+) {
   const easiest = useMemo(() => easiestDriveIds(ratings), [ratings]);
   const listRef = useRef<HTMLOListElement>(null);
+  const mapRef = useRef<RouteMapBandHandle | null>(null);
+
+  useImperativeHandle(ref, () => ({
+    focusCrashStretch(stretch: CrashHistoryStretch) {
+      mapRef.current?.focusStretch(stretch);
+    },
+  }));
 
   const selectedIndex = Math.max(
     0,
     routes.findIndex((r) => r.id === selectedId),
   );
 
-  const focusColumn = useCallback(
-    (index: number) => {
-      const el = listRef.current?.querySelectorAll<HTMLElement>("[data-route-col]")[
-        index
-      ];
-      el?.focus();
-    },
-    [],
-  );
+  const focusColumn = useCallback((index: number) => {
+    const el = listRef.current?.querySelectorAll<HTMLElement>("[data-route-col]")[
+      index
+    ];
+    el?.focus();
+  }, []);
 
   useEffect(() => {
     const el = listRef.current?.querySelector<HTMLElement>(
@@ -111,7 +140,11 @@ export function DriveStackBand({
           >
             {selected ? (
               <div className="fr-route-col__map">
-                <RouteMapBand route={route} />
+                <RouteMapBand
+                  handleRef={mapRef}
+                  route={route}
+                  crashStretches={selectedCrashStretches}
+                />
               </div>
             ) : null}
 
@@ -157,6 +190,7 @@ export function DriveStackBand({
                   : undefined
               }
             />
+            <WhyThisRating state={rating} size={size === "regular" ? "regular" : "compact"} />
 
             {selected ? (
               <>
@@ -185,10 +219,9 @@ export function DriveStackBand({
           </li>
         );
       })}
-      {/* Keep scale line available for screen readers when band is empty of selected legend */}
       <span className="sr-only">
         <DifficultyScaleLine />
       </span>
     </ol>
   );
-}
+});
