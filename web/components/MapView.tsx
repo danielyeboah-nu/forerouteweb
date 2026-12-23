@@ -4,12 +4,9 @@ import { useEffect, useRef } from "react";
 import mapboxgl, { type Map as MapboxMap } from "mapbox-gl";
 import type { Route } from "@/lib/types";
 
-const LEVEL_COLOR: Record<string, string> = {
-  safe: "#22c55e",
-  caution: "#eab308",
-  risky: "#f97316",
-  hazardous: "#ef4444",
-};
+/** Selected route uses brand route.line teal; peers stay muted slate. */
+const ROUTE_SELECTED = "#0f7867";
+const ROUTE_PEER = "#6f8290";
 
 export interface MapViewProps {
   routes: Route[];
@@ -75,9 +72,9 @@ export function MapView({ routes, selectedId }: MapViewProps) {
           source: id,
           layout: { "line-join": "round", "line-cap": "round" },
           paint: {
-            "line-color": LEVEL_COLOR[route.risk.level] ?? "#38bdf8",
+            "line-color": isSelected ? ROUTE_SELECTED : ROUTE_PEER,
             "line-width": isSelected ? 6 : 4,
-            "line-opacity": isSelected ? 1 : 0.6,
+            "line-opacity": isSelected ? 1 : 0.55,
           },
         });
         route.geometry.forEach(([lng, lat]) => bounds.extend([lng, lat]));

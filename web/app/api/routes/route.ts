@@ -82,17 +82,24 @@ async function resolveEndpoint(
       console.warn("[geocode] falling back to mock:", err);
     }
   }
-  // Mock geocoding: a couple of known cities, else center on Boston
+  // Mock geocoding: New England places first; unknown queries stay labelled as entered
   const lookup: Record<string, LngLat> = {
     boston: { lng: -71.0589, lat: 42.3601, name: "Boston, MA" },
+    "davis square": { lng: -71.122, lat: 42.396, name: "Davis Square, Somerville, MA" },
+    seaport: { lng: -71.043, lat: 42.352, name: "Seaport, Boston, MA" },
+    portland: { lng: -70.2558, lat: 43.6591, name: "Portland, ME" },
+    "portland me": { lng: -70.2558, lat: 43.6591, name: "Portland, ME" },
+    hartford: { lng: -72.6851, lat: 41.7658, name: "Hartford, CT" },
+    providence: { lng: -71.4128, lat: 41.824, name: "Providence, RI" },
+    burlington: { lng: -73.2121, lat: 44.4759, name: "Burlington, VT" },
+    pittsfield: { lng: -73.254, lat: 42.45, name: "Pittsfield, MA" },
+    "great barrington": { lng: -73.362, lat: 42.196, name: "Great Barrington, MA" },
+    manchester: { lng: -71.4548, lat: 42.9956, name: "Manchester, NH" },
     "new york": { lng: -74.006, lat: 40.7128, name: "New York, NY" },
     nyc: { lng: -74.006, lat: 40.7128, name: "New York, NY" },
-    chicago: { lng: -87.6298, lat: 41.8781, name: "Chicago, IL" },
-    denver: { lng: -104.9903, lat: 39.7392, name: "Denver, CO" },
-    seattle: { lng: -122.3321, lat: 47.6062, name: "Seattle, WA" },
-    portland: { lng: -122.6784, lat: 45.5152, name: "Portland, OR" },
   };
-  return lookup[query.toLowerCase()] ?? { lng: -71.0589, lat: 42.3601, name: query };
+  const key = query.toLowerCase().trim();
+  return lookup[key] ?? { lng: -71.0589, lat: 42.3601, name: query };
 }
 
 export async function POST(req: Request) {

@@ -33,7 +33,6 @@ export function SearchForm({ onSubmit, loading }: SearchFormProps) {
   const [focused, setFocused] = useState<"from" | "to" | null>(null);
   const [geoLoading, setGeoLoading] = useState(false);
 
-  // Auto-fill "From" with the user's location on mount
   useEffect(() => {
     if (!navigator.geolocation) return;
     setGeoLoading(true);
@@ -61,11 +60,10 @@ export function SearchForm({ onSubmit, loading }: SearchFormProps) {
         setGeoLoading(false);
       },
       () => setGeoLoading(false),
-      { enableHighAccuracy: false, timeout: 6000, maximumAge: 5 * 60_000 }
+      { enableHighAccuracy: false, timeout: 6000, maximumAge: 5 * 60_000 },
     );
   }, []);
 
-  // Debounced typeahead for "From"
   const fromReq = useRef(0);
   useEffect(() => {
     if (!TOKEN) return;
@@ -92,7 +90,6 @@ export function SearchForm({ onSubmit, loading }: SearchFormProps) {
     return () => clearTimeout(handle);
   }, [from, focused, fromCoord, userLoc]);
 
-  // Debounced typeahead for "To" — biased toward fromCoord or userLoc
   const toReq = useRef(0);
   useEffect(() => {
     if (!TOKEN) return;
@@ -143,10 +140,7 @@ export function SearchForm({ onSubmit, loading }: SearchFormProps) {
   }
 
   return (
-    <form
-      onSubmit={submit}
-      className="flex flex-col gap-3 sm:flex-row sm:items-end"
-    >
+    <form onSubmit={submit} className="fr-header__search">
       <SuggestField
         label="From"
         value={from}
@@ -156,7 +150,9 @@ export function SearchForm({ onSubmit, loading }: SearchFormProps) {
           setFromCoord(null);
         }}
         onFocus={() => setFocused("from")}
-        onBlur={() => setTimeout(() => setFocused((f) => (f === "from" ? null : f)), 120)}
+        onBlur={() =>
+          setTimeout(() => setFocused((f) => (f === "from" ? null : f)), 120)
+        }
         suggestions={focused === "from" ? fromSugs : []}
         onPick={pickFrom}
       />
@@ -169,16 +165,18 @@ export function SearchForm({ onSubmit, loading }: SearchFormProps) {
           setToCoord(null);
         }}
         onFocus={() => setFocused("to")}
-        onBlur={() => setTimeout(() => setFocused((f) => (f === "to" ? null : f)), 120)}
+        onBlur={() =>
+          setTimeout(() => setFocused((f) => (f === "to" ? null : f)), 120)
+        }
         suggestions={focused === "to" ? toSugs : []}
         onPick={pickTo}
       />
       <button
         type="submit"
         disabled={loading || !from.trim() || !to.trim()}
-        className="rounded-md bg-sky-600 hover:bg-sky-500 disabled:opacity-50 px-5 py-2 font-medium"
+        className="fr-btn-filled"
       >
-        {loading ? "Routing…" : "Find safer routes"}
+        {loading ? "Finding…" : "Find routes"}
       </button>
     </form>
   );
@@ -206,10 +204,9 @@ function SuggestField({
   onPick,
 }: SuggestFieldProps) {
   return (
-    <label className="relative flex flex-1 flex-col gap-1 text-sm">
-      <span className="text-slate-400">{label}</span>
+    <label className="fr-field" style={{ position: "relative" }}>
+      <span>{label}</span>
       <input
-        className="rounded-md bg-slate-900 border border-slate-700 px-3 py-2 outline-none focus:border-sky-500"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onFocus={onFocus}
@@ -219,7 +216,7 @@ function SuggestField({
         required
       />
       {suggestions.length > 0 ? (
-        <ul className="absolute left-0 right-0 top-full z-20 mt-1 max-h-72 overflow-auto rounded-md border border-slate-700 bg-slate-900 shadow-lg">
+        <ul className="fr-suggest">
           {suggestions.map((s) => (
             <li key={s.id}>
               <button
@@ -228,10 +225,11 @@ function SuggestField({
                   e.preventDefault();
                   onPick(s);
                 }}
-                className="block w-full px-3 py-2 text-left hover:bg-slate-800"
               >
-                <div className="text-sm">{s.name}</div>
-                <div className="text-xs text-slate-400 truncate">{s.placeName}</div>
+                <div style={{ fontSize: 14 }}>{s.name}</div>
+                <div style={{ fontSize: 12, color: "var(--fr-text-tertiary)" }}>
+                  {s.placeName}
+                </div>
               </button>
             </li>
           ))}

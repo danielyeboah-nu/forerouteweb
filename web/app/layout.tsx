@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "ForeRoute — weather-aware safe routes",
-  description: "Pick the safest driving route, not just the fastest.",
+  title: "ForeRoute — know the road before you go",
+  description:
+    "New England route difficulty ratings: pick the safest drive, not just the fastest.",
   applicationName: "ForeRoute",
   manifest: "/site.webmanifest",
   icons: {
@@ -24,6 +25,18 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link
+          rel="preconnect"
+          href="https://fonts.gstatic.com"
+          crossOrigin="anonymous"
+        />
+        <link
+          href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap"
+          rel="stylesheet"
+        />
+      </head>
       <body className="min-h-screen">{children}</body>
     </html>
   );

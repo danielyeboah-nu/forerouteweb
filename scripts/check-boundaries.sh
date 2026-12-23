@@ -6,6 +6,9 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 FAILED=0
 
+echo "==> Checking UI tokens stay in sync"
+"$ROOT/scripts/check-ui-tokens.sh"
+
 echo "==> Checking web UI does not import from ml/"
 UI_PATHS=(web/components web/app)
 # Exclude API route handlers — they may later call scoring via web/lib/difficulty only.
