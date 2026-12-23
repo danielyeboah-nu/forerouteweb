@@ -6,6 +6,10 @@
 
 export {
   COVERAGE_THRESHOLD,
+  type CrashHistory,
+  type CrashHistoryOk,
+  type CrashHistoryStretch,
+  type CrashHistoryUnavailable,
   type DifficultyError,
   type DifficultyReason,
   type DifficultyRequest,

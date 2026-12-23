@@ -333,7 +333,9 @@ public enum RouteSource: String, Codable {
 /// coverage_fraction is always required. A route is rated only when coverage_fraction >= 0.8
 /// (owner decision); otherwise reason=out_of_coverage and stars=null. Star direction is
 /// higher_stars_safer (5★ safest/easiest → 1★ riskiest/hardest). Mapping version is folded
-/// into thresholds_version. No per-segment stars.
+/// into thresholds_version. No per-segment stars. Optional factors (ok only) and
+/// crash_history (any reason) are additive; clients with additionalProperties:false must
+/// accept them when present and remain compatible when omitted.
 // MARK: - DifficultyResponse
 public struct DifficultyResponse: Codable {
     /// Fraction of route length in coverage. Must be >= 0.8 when reason=ok.
@@ -342,6 +344,9 @@ public struct DifficultyResponse: Codable {
     ///
     /// Required even when the model is unavailable
     public let coverageFraction: Double
+    public let crashHistory: CrashHistory?
+    /// Optional short factor labels when reason=ok. Omitted when reason != ok.
+    public let factors: [String]?
     public let modelVersion: String
     /// Route-level model risk probability (debug). Under higher_stars_safer, higher probability
     /// maps to fewer stars.
@@ -356,13 +361,17 @@ public struct DifficultyResponse: Codable {
 
     public enum CodingKeys: String, CodingKey {
         case coverageFraction = "coverage_fraction"
+        case crashHistory = "crash_history"
+        case factors
         case modelVersion = "model_version"
         case probability, reason, stars
         case thresholdsVersion = "thresholds_version"
     }
 
-    public init(coverageFraction: Double, modelVersion: String, probability: Double?, reason: Reason, stars: Double?, thresholdsVersion: String) {
+    public init(coverageFraction: Double, crashHistory: CrashHistory?, factors: [String]?, modelVersion: String, probability: Double?, reason: Reason, stars: Double?, thresholdsVersion: String) {
         self.coverageFraction = coverageFraction
+        self.crashHistory = crashHistory
+        self.factors = factors
         self.modelVersion = modelVersion
         self.probability = probability
         self.reason = reason
@@ -391,6 +400,8 @@ public extension DifficultyResponse {
 
     func with(
         coverageFraction: Double? = nil,
+        crashHistory: CrashHistory?? = nil,
+        factors: [String]?? = nil,
         modelVersion: String? = nil,
         probability: Double?? = nil,
         reason: Reason? = nil,
@@ -399,11 +410,193 @@ public extension DifficultyResponse {
     ) -> DifficultyResponse {
         return DifficultyResponse(
             coverageFraction: coverageFraction ?? self.coverageFraction,
+            crashHistory: crashHistory ?? self.crashHistory,
+            factors: factors ?? self.factors,
             modelVersion: modelVersion ?? self.modelVersion,
             probability: probability ?? self.probability,
             reason: reason ?? self.reason,
             stars: stars ?? self.stars,
             thresholdsVersion: thresholdsVersion ?? self.thresholdsVersion
+        )
+    }
+
+    func jsonData() throws -> Data {
+        return try newJSONEncoder().encode(self)
+    }
+
+    func jsonString(encoding: String.Encoding = .utf8) throws -> String? {
+        return String(data: try self.jsonData(), encoding: encoding)
+    }
+}
+
+// MARK: - CrashHistory
+public struct CrashHistory: Codable {
+    public let coverage: Coverage?
+    public let indexVersion: String?
+    public let outsideNewEngland: Bool?
+    public let status: Status
+    public let stretches: [CrashHistoryStretch]?
+    public let stretchesFound: Int?
+    public let uncoveredStates: [String]?
+
+    public enum CodingKeys: String, CodingKey {
+        case coverage
+        case indexVersion = "index_version"
+        case outsideNewEngland = "outside_new_england"
+        case status, stretches
+        case stretchesFound = "stretches_found"
+        case uncoveredStates = "uncovered_states"
+    }
+
+    public init(coverage: Coverage?, indexVersion: String?, outsideNewEngland: Bool?, status: Status, stretches: [CrashHistoryStretch]?, stretchesFound: Int?, uncoveredStates: [String]?) {
+        self.coverage = coverage
+        self.indexVersion = indexVersion
+        self.outsideNewEngland = outsideNewEngland
+        self.status = status
+        self.stretches = stretches
+        self.stretchesFound = stretchesFound
+        self.uncoveredStates = uncoveredStates
+    }
+}
+
+// MARK: CrashHistory convenience initializers and mutators
+
+public extension CrashHistory {
+    init(data: Data) throws {
+        self = try newJSONDecoder().decode(CrashHistory.self, from: data)
+    }
+
+    init(_ json: String, using encoding: String.Encoding = .utf8) throws {
+        guard let data = json.data(using: encoding) else {
+            throw NSError(domain: "JSONDecoding", code: 0, userInfo: nil)
+        }
+        try self.init(data: data)
+    }
+
+    init(fromURL url: URL) throws {
+        try self.init(data: try Data(contentsOf: url))
+    }
+
+    func with(
+        coverage: Coverage?? = nil,
+        indexVersion: String?? = nil,
+        outsideNewEngland: Bool?? = nil,
+        status: Status? = nil,
+        stretches: [CrashHistoryStretch]?? = nil,
+        stretchesFound: Int?? = nil,
+        uncoveredStates: [String]?? = nil
+    ) -> CrashHistory {
+        return CrashHistory(
+            coverage: coverage ?? self.coverage,
+            indexVersion: indexVersion ?? self.indexVersion,
+            outsideNewEngland: outsideNewEngland ?? self.outsideNewEngland,
+            status: status ?? self.status,
+            stretches: stretches ?? self.stretches,
+            stretchesFound: stretchesFound ?? self.stretchesFound,
+            uncoveredStates: uncoveredStates ?? self.uncoveredStates
+        )
+    }
+
+    func jsonData() throws -> Data {
+        return try newJSONEncoder().encode(self)
+    }
+
+    func jsonString(encoding: String.Encoding = .utf8) throws -> String? {
+        return String(data: try self.jsonData(), encoding: encoding)
+    }
+}
+
+public enum Coverage: String, Codable {
+    case full = "full"
+    case partial = "partial"
+}
+
+public enum Status: String, Codable {
+    case ok = "ok"
+    case unavailable = "unavailable"
+}
+
+// MARK: - CrashHistoryStretch
+public struct CrashHistoryStretch: Codable {
+    public let endDistanceM, endDistanceMi: Double
+    public let geometry: [[Double]]
+    public let label: String?
+    public let lengthMi, peakCrashesPerKM: Double
+    public let recordedCrashes: Int
+    public let severity, startDistanceM, startDistanceMi: Double
+    public let states: [String]
+
+    public enum CodingKeys: String, CodingKey {
+        case endDistanceM = "end_distance_m"
+        case endDistanceMi = "end_distance_mi"
+        case geometry, label
+        case lengthMi = "length_mi"
+        case peakCrashesPerKM = "peak_crashes_per_km"
+        case recordedCrashes = "recorded_crashes"
+        case severity
+        case startDistanceM = "start_distance_m"
+        case startDistanceMi = "start_distance_mi"
+        case states
+    }
+
+    public init(endDistanceM: Double, endDistanceMi: Double, geometry: [[Double]], label: String?, lengthMi: Double, peakCrashesPerKM: Double, recordedCrashes: Int, severity: Double, startDistanceM: Double, startDistanceMi: Double, states: [String]) {
+        self.endDistanceM = endDistanceM
+        self.endDistanceMi = endDistanceMi
+        self.geometry = geometry
+        self.label = label
+        self.lengthMi = lengthMi
+        self.peakCrashesPerKM = peakCrashesPerKM
+        self.recordedCrashes = recordedCrashes
+        self.severity = severity
+        self.startDistanceM = startDistanceM
+        self.startDistanceMi = startDistanceMi
+        self.states = states
+    }
+}
+
+// MARK: CrashHistoryStretch convenience initializers and mutators
+
+public extension CrashHistoryStretch {
+    init(data: Data) throws {
+        self = try newJSONDecoder().decode(CrashHistoryStretch.self, from: data)
+    }
+
+    init(_ json: String, using encoding: String.Encoding = .utf8) throws {
+        guard let data = json.data(using: encoding) else {
+            throw NSError(domain: "JSONDecoding", code: 0, userInfo: nil)
+        }
+        try self.init(data: data)
+    }
+
+    init(fromURL url: URL) throws {
+        try self.init(data: try Data(contentsOf: url))
+    }
+
+    func with(
+        endDistanceM: Double? = nil,
+        endDistanceMi: Double? = nil,
+        geometry: [[Double]]? = nil,
+        label: String?? = nil,
+        lengthMi: Double? = nil,
+        peakCrashesPerKM: Double? = nil,
+        recordedCrashes: Int? = nil,
+        severity: Double? = nil,
+        startDistanceM: Double? = nil,
+        startDistanceMi: Double? = nil,
+        states: [String]? = nil
+    ) -> CrashHistoryStretch {
+        return CrashHistoryStretch(
+            endDistanceM: endDistanceM ?? self.endDistanceM,
+            endDistanceMi: endDistanceMi ?? self.endDistanceMi,
+            geometry: geometry ?? self.geometry,
+            label: label ?? self.label,
+            lengthMi: lengthMi ?? self.lengthMi,
+            peakCrashesPerKM: peakCrashesPerKM ?? self.peakCrashesPerKM,
+            recordedCrashes: recordedCrashes ?? self.recordedCrashes,
+            severity: severity ?? self.severity,
+            startDistanceM: startDistanceM ?? self.startDistanceM,
+            startDistanceMi: startDistanceMi ?? self.startDistanceMi,
+            states: states ?? self.states
         )
     }
 

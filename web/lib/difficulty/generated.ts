@@ -118,7 +118,9 @@ export enum RouteSource {
  * coverage_fraction is always required. A route is rated only when coverage_fraction >= 0.8
  * (owner decision); otherwise reason=out_of_coverage and stars=null. Star direction is
  * higher_stars_safer (5★ safest/easiest → 1★ riskiest/hardest). Mapping version is folded
- * into thresholds_version. No per-segment stars.
+ * into thresholds_version. No per-segment stars. Optional factors (ok only) and
+ * crash_history (any reason) are additive; clients with additionalProperties:false must
+ * accept them when present and remain compatible when omitted.
  */
 export interface DifficultyResponse {
     /**
@@ -129,7 +131,12 @@ export interface DifficultyResponse {
      * Required even when the model is unavailable
      */
     coverage_fraction: number;
-    model_version:     string;
+    crash_history?:    CrashHistory;
+    /**
+     * Optional short factor labels when reason=ok. Omitted when reason != ok.
+     */
+    factors?:      string[];
+    model_version: string;
     /**
      * Route-level model risk probability (debug). Under higher_stars_safer, higher probability
      * maps to fewer stars.
@@ -144,6 +151,40 @@ export interface DifficultyResponse {
      * mapping_version field).
      */
     thresholds_version: string;
+}
+
+export interface CrashHistory {
+    coverage?:            Coverage;
+    index_version?:       string;
+    outside_new_england?: boolean;
+    status:               Status;
+    stretches?:           CrashHistoryStretch[];
+    stretches_found?:     number;
+    uncovered_states?:    string[];
+}
+
+export enum Coverage {
+    Full = "full",
+    Partial = "partial",
+}
+
+export enum Status {
+    Ok = "ok",
+    Unavailable = "unavailable",
+}
+
+export interface CrashHistoryStretch {
+    end_distance_m:      number;
+    end_distance_mi:     number;
+    geometry:            Array<number[]>;
+    label?:              string;
+    length_mi:           number;
+    peak_crashes_per_km: number;
+    recorded_crashes:    number;
+    severity:            number;
+    start_distance_m:    number;
+    start_distance_mi:   number;
+    states:              string[];
 }
 
 export enum Reason {

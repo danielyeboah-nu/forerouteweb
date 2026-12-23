@@ -1,0 +1,51 @@
+{
+  "stars": 3.5,
+  "reason": "ok",
+  "probability": 0.2,
+  "coverage_fraction": 0.95,
+  "thresholds_version": "stars-v1-provisional",
+  "model_version": "mock-1",
+  "factors": ["crash hotspots"],
+  "crash_history": {
+    "status": "ok",
+    "index_version": "ne-crash-v1",
+    "coverage": "full",
+    "uncovered_states": [],
+    "outside_new_england": false,
+    "stretches_found": 2,
+    "stretches": [
+      {
+        "start_distance_m": 0,
+        "end_distance_m": 1609.34,
+        "start_distance_mi": 0,
+        "end_distance_mi": 1,
+        "length_mi": 1,
+        "states": ["MA"],
+        "recorded_crashes": 12,
+        "peak_crashes_per_km": 3.4,
+        "severity": 0.72,
+        "geometry": [
+          [-71.122, 42.396],
+          [-71.1, 42.385]
+        ],
+        "label": "Davis Square approach"
+      },
+      {
+        "start_distance_m": 5000,
+        "end_distance_m": 6500,
+        "start_distance_mi": 3.11,
+        "end_distance_mi": 4.04,
+        "length_mi": 0.93,
+        "states": ["MA"],
+        "recorded_crashes": 4,
+        "peak_crashes_per_km": 1.1,
+        "severity": 0.31,
+        "geometry": [
+          [-71.08, 42.37],
+          [-71.065, 42.36],
+          [-71.05, 42.355]
+        ]
+      }
+    ]
+  }
+}

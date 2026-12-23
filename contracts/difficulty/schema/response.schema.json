@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://foreroute.app/contracts/difficulty/v1/response",
   "title": "DifficultyResponse",
-  "description": "POST /api/difficulty success body (v1). stars is null exactly when reason != ok. coverage_fraction is always required. A route is rated only when coverage_fraction >= 0.8 (owner decision); otherwise reason=out_of_coverage and stars=null. Star direction is higher_stars_safer (5★ safest/easiest → 1★ riskiest/hardest). Mapping version is folded into thresholds_version. No per-segment stars.",
+  "description": "POST /api/difficulty success body (v1). stars is null exactly when reason != ok. coverage_fraction is always required. A route is rated only when coverage_fraction >= 0.8 (owner decision); otherwise reason=out_of_coverage and stars=null. Star direction is higher_stars_safer (5★ safest/easiest → 1★ riskiest/hardest). Mapping version is folded into thresholds_version. No per-segment stars. Optional factors (ok only) and crash_history (any reason) are additive; clients with additionalProperties:false must accept them when present and remain compatible when omitted.",
   "oneOf": [
     { "$ref": "#/definitions/DifficultyResponseOk" },
     { "$ref": "#/definitions/DifficultyResponseOutOfCoverage" },
@@ -13,6 +13,92 @@
       "description": "Whole-route rating in 0.5 steps from 1 to 5 under higher_stars_safer: 5 = safest/easiest, 1 = riskiest/hardest",
       "type": "number",
       "enum": [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5]
+    },
+    "LngLatPair": {
+      "description": "WGS84 [lng, lat] pair",
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": { "type": "number" }
+    },
+    "CrashHistoryStretch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "start_distance_m",
+        "end_distance_m",
+        "start_distance_mi",
+        "end_distance_mi",
+        "length_mi",
+        "states",
+        "recorded_crashes",
+        "peak_crashes_per_km",
+        "severity",
+        "geometry"
+      ],
+      "properties": {
+        "start_distance_m": { "type": "number", "minimum": 0 },
+        "end_distance_m": { "type": "number", "minimum": 0 },
+        "start_distance_mi": { "type": "number", "minimum": 0 },
+        "end_distance_mi": { "type": "number", "minimum": 0 },
+        "length_mi": { "type": "number", "minimum": 0 },
+        "states": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "recorded_crashes": { "type": "integer", "minimum": 0 },
+        "peak_crashes_per_km": { "type": "number", "minimum": 0 },
+        "severity": { "type": "number", "minimum": 0 },
+        "geometry": {
+          "type": "array",
+          "minItems": 2,
+          "items": { "$ref": "#/definitions/LngLatPair" }
+        },
+        "label": { "type": "string", "minLength": 1 }
+      }
+    },
+    "CrashHistoryOk": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "index_version",
+        "coverage",
+        "uncovered_states",
+        "outside_new_england",
+        "stretches_found",
+        "stretches"
+      ],
+      "properties": {
+        "status": { "const": "ok" },
+        "index_version": { "type": "string", "minLength": 1 },
+        "coverage": { "type": "string", "enum": ["full", "partial"] },
+        "uncovered_states": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "outside_new_england": { "type": "boolean" },
+        "stretches_found": { "type": "integer", "minimum": 0 },
+        "stretches": {
+          "type": "array",
+          "maxItems": 3,
+          "items": { "$ref": "#/definitions/CrashHistoryStretch" }
+        }
+      }
+    },
+    "CrashHistoryUnavailable": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status"],
+      "properties": {
+        "status": { "const": "unavailable" }
+      }
+    },
+    "CrashHistory": {
+      "oneOf": [
+        { "$ref": "#/definitions/CrashHistoryOk" },
+        { "$ref": "#/definitions/CrashHistoryUnavailable" }
+      ]
     },
     "DifficultyResponseOk": {
       "type": "object",
@@ -48,7 +134,15 @@
         "model_version": {
           "type": "string",
           "minLength": 1
-        }
+        },
+        "factors": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2,
+          "items": { "type": "string", "minLength": 1 },
+          "description": "Optional short factor labels when reason=ok. Omitted when reason != ok."
+        },
+        "crash_history": { "$ref": "#/definitions/CrashHistory" }
       }
     },
     "DifficultyResponseOutOfCoverage": {
@@ -77,7 +171,8 @@
           "description": "Required. Must be < 0.8 when reason=out_of_coverage (coverage rule threshold is 0.8)."
         },
         "thresholds_version": { "type": "string", "minLength": 1 },
-        "model_version": { "type": "string", "minLength": 1 }
+        "model_version": { "type": "string", "minLength": 1 },
+        "crash_history": { "$ref": "#/definitions/CrashHistory" }
       }
     },
     "DifficultyResponseModelUnavailable": {
@@ -107,7 +202,8 @@
           "description": "Required even when the model is unavailable"
         },
         "thresholds_version": { "type": "string", "minLength": 1 },
-        "model_version": { "type": "string", "minLength": 1 }
+        "model_version": { "type": "string", "minLength": 1 },
+        "crash_history": { "$ref": "#/definitions/CrashHistory" }
       }
     }
   }

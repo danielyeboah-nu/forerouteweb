@@ -1,0 +1,17 @@
+{
+  "stars": null,
+  "reason": "out_of_coverage",
+  "probability": null,
+  "coverage_fraction": 0.12,
+  "thresholds_version": "stars-v1-provisional",
+  "model_version": "mock-1",
+  "crash_history": {
+    "status": "ok",
+    "index_version": "ne-crash-v1",
+    "coverage": "partial",
+    "uncovered_states": ["NY"],
+    "outside_new_england": true,
+    "stretches_found": 0,
+    "stretches": []
+  }
+}

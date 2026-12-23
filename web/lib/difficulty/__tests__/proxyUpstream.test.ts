@@ -58,6 +58,61 @@ describe("proxyDifficultyUpstream", () => {
     }
   });
 
+  it("passes through optional factors and crash_history when present", async () => {
+    const body = {
+      ...validOkBody,
+      factors: ["wet pavement"],
+      crash_history: {
+        status: "ok",
+        index_version: "ne-crash-v1",
+        coverage: "full",
+        uncovered_states: [],
+        outside_new_england: false,
+        stretches_found: 0,
+        stretches: [],
+      },
+    };
+    const fetchImpl = vi.fn(async () => {
+      return {
+        ok: true,
+        json: async () => body,
+      } as Response;
+    });
+
+    const result = await proxyDifficultyUpstream(
+      {},
+      { baseUrl: "http://localhost:8000", fetchImpl: fetchImpl as unknown as typeof fetch },
+    );
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.response).toEqual(body);
+    }
+  });
+
+  it("rejects malformed factors or crash_history from upstream", async () => {
+    const fetchImpl = vi.fn(async () => {
+      return {
+        ok: true,
+        json: async () => ({
+          ...validOkBody,
+          crash_history: { status: "unavailable", stretches: [] },
+        }),
+      } as Response;
+    });
+
+    const result = await proxyDifficultyUpstream(
+      {},
+      { baseUrl: "http://localhost:8000", fetchImpl: fetchImpl as unknown as typeof fetch },
+    );
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.cause).toBe("upstream");
+      expect(result.response).toEqual(modelUnavailableFallback());
+    }
+  });
+
   it("falls back to model_unavailable on non-2xx upstream", async () => {
     const fetchImpl = vi.fn(async () => {
       return {
