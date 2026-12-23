@@ -11,6 +11,7 @@ import { scoreBatch, type MlInput } from "@/lib/mlflow";
 import { scoreRoute, scoreSegment } from "@/lib/risk";
 import { crashesNear } from "@/lib/crashDensity";
 import { annotateMlVerdicts } from "@/lib/mlVerdictServer";
+import { resolveMockPlace } from "@/lib/geocode/mockLookup";
 import type {
   LngLat,
   Route,
@@ -82,17 +83,8 @@ async function resolveEndpoint(
       console.warn("[geocode] falling back to mock:", err);
     }
   }
-  // Mock geocoding: a couple of known cities, else center on Boston
-  const lookup: Record<string, LngLat> = {
-    boston: { lng: -71.0589, lat: 42.3601, name: "Boston, MA" },
-    "new york": { lng: -74.006, lat: 40.7128, name: "New York, NY" },
-    nyc: { lng: -74.006, lat: 40.7128, name: "New York, NY" },
-    chicago: { lng: -87.6298, lat: 41.8781, name: "Chicago, IL" },
-    denver: { lng: -104.9903, lat: 39.7392, name: "Denver, CO" },
-    seattle: { lng: -122.3321, lat: 47.6062, name: "Seattle, WA" },
-    portland: { lng: -122.6784, lat: 45.5152, name: "Portland, OR" },
-  };
-  return lookup[query.toLowerCase()] ?? { lng: -71.0589, lat: 42.3601, name: query };
+  // Mock geocoding only for known places — never invent Boston for unknowns.
+  return resolveMockPlace(query);
 }
 
 export async function POST(req: Request) {
@@ -105,7 +97,19 @@ export async function POST(req: Request) {
   const start = await resolveEndpoint(body.from, body.fromLngLat, mapboxToken);
   const end = await resolveEndpoint(body.to, body.toLngLat, mapboxToken);
   if (!start || !end) {
-    return NextResponse.json({ error: "Could not resolve from/to" }, { status: 400 });
+    const which =
+      !start && !end
+        ? "origin or destination"
+        : !start
+          ? "origin"
+          : "destination";
+    return NextResponse.json(
+      {
+        error: "location_not_found",
+        message: `Could not find that ${which}. Check the place name and try again.`,
+      },
+      { status: 400 },
+    );
   }
 
   const source: RoutesResponse["source"] = {

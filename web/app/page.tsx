@@ -1,28 +1,85 @@
 "use client";
 
-import { useState } from "react";
-import dynamic from "next/dynamic";
-import { BrandLogo } from "@/components/BrandLogo";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { ThemeBrandLogo } from "@/components/ThemeBrandLogo";
 import { SearchForm, type SearchPayload } from "@/components/SearchForm";
-import { RouteCard } from "@/components/RouteCard";
-import { RouteDetail } from "@/components/RouteDetail";
+import { DriveStackBand } from "@/components/routes/DriveStackBand";
+import { RouteStopStrip } from "@/components/routes/RouteStopStrip";
+import { RoutesLoadError } from "@/components/routes/RoutesLoadError";
+import {
+  DifficultyLegendLink,
+  DifficultyScaleLine,
+} from "@/components/routes/DifficultyLegend";
+import type { DifficultyDisplayState } from "@/lib/difficulty";
+import {
+  departureTimeWithOffset,
+  difficultyRequestForRoute,
+  fetchDifficultyDisplayState,
+} from "@/lib/difficulty/client";
+import {
+  createDifficultyRequestGate,
+  type DifficultyRequestGate,
+} from "@/lib/difficulty/requestGate";
+import {
+  exampleBostonDrive,
+  exampleOutsideCoverage,
+} from "@/lib/routes/exampleData";
 import type { RoutesResponse } from "@/lib/types";
+import { formatDepartureClock } from "@/lib/ui/distance";
+import { STRINGS } from "@/lib/ui/tokens";
 
-const MapView = dynamic(
-  () => import("@/components/MapView").then((m) => m.MapView),
-  { ssr: false }
-);
+type ExampleMode = "boston" | "outside" | null;
 
 export default function HomePage() {
   const [data, setData] = useState<RoutesResponse | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [routeError, setRouteError] = useState(false);
+  const [locationError, setLocationError] = useState<string | null>(null);
+  const [lastPayload, setLastPayload] = useState<SearchPayload | null>(null);
+  const [departureTime, setDepartureTime] = useState(() => departureTimeWithOffset());
+  const [weatherLabel, setWeatherLabel] = useState<string | null>(null);
+  const [ratings, setRatings] = useState<Map<string, DifficultyDisplayState>>(
+    () => new Map(),
+  );
+  const [exampleMode, setExampleMode] = useState<ExampleMode>(null);
+  const gateRef = useRef<DifficultyRequestGate | null>(null);
+  if (!gateRef.current) gateRef.current = createDifficultyRequestGate();
+
+  const loadDifficulty = useCallback(
+    async (routes: RoutesResponse["routes"], dep: string) => {
+      const gate = gateRef.current!;
+      const { signal, isCurrent } = gate.begin();
+
+      setRatings(
+        new Map(routes.map((r) => [r.id, { kind: "loading" as const }])),
+      );
+
+      const next = new Map<string, DifficultyDisplayState>();
+      await Promise.all(
+        routes.map(async (route) => {
+          const state = await fetchDifficultyDisplayState(
+            difficultyRequestForRoute(route, dep),
+            { signal },
+          );
+          if (isCurrent()) next.set(route.id, state);
+        }),
+      );
+      if (isCurrent()) setRatings(new Map(next));
+    },
+    [],
+  );
 
   async function search(payload: SearchPayload) {
     setLoading(true);
-    setError(null);
+    setRouteError(false);
+    setLocationError(null);
     setSelectedId(null);
+    setExampleMode(null);
+    setLastPayload(payload);
+    const dep = departureTimeWithOffset();
+    setDepartureTime(dep);
+    setWeatherLabel(null);
     try {
       const res = await fetch("/api/routes", {
         method: "POST",
@@ -30,101 +87,156 @@ export default function HomePage() {
         body: JSON.stringify(payload),
       });
       if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body.error ?? `Request failed (${res.status})`);
+        const body = (await res.json().catch(() => ({}))) as {
+          error?: string;
+          message?: string;
+        };
+        if (body.error === "location_not_found" || res.status === 400) {
+          setLocationError(
+            body.message ??
+              "Could not find that place. Check the name and try again.",
+          );
+          setData(null);
+          setRatings(new Map());
+          gateRef.current?.cancel();
+          return;
+        }
+        setRouteError(true);
+        setData(null);
+        return;
       }
       const result = (await res.json()) as RoutesResponse;
       setData(result);
       setSelectedId(result.routes[0]?.id ?? null);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Unknown error");
+      const first = result.routes[0];
+      if (first?.segments[0]) {
+        const c = first.segments[0].conditions;
+        const precip =
+          c.precipitationType === "none"
+            ? "Clear"
+            : c.precipitationType.charAt(0).toUpperCase() +
+              c.precipitationType.slice(1);
+        const f = Math.round((c.temperature * 9) / 5 + 32);
+        setWeatherLabel(`${precip} · ${f}°F`);
+      }
+      await loadDifficulty(result.routes, dep);
+    } catch {
+      setRouteError(true);
+      setData(null);
     } finally {
       setLoading(false);
     }
   }
 
+  function loadExample(mode: "boston" | "outside") {
+    // Invalidate any in-flight live difficulty fetch so it cannot overwrite
+    // example ratings (or leave them stuck on loading skeletons).
+    gateRef.current?.cancel();
+
+    const pack =
+      mode === "boston" ? exampleBostonDrive() : exampleOutsideCoverage();
+    setRouteError(false);
+    setLocationError(null);
+    setExampleMode(mode);
+    setLoading(false);
+    setData(pack.response);
+    setDepartureTime(pack.departureTime);
+    setWeatherLabel(pack.weatherLabel);
+    setSelectedId(pack.response.routes[0]?.id ?? null);
+    setRatings(new Map(Object.entries(pack.ratings)));
+  }
+
+  function cycleExample() {
+    if (exampleMode === "boston") loadExample("outside");
+    else loadExample("boston");
+  }
+
   const selected = data?.routes.find((r) => r.id === selectedId) ?? null;
+  const originName = selected?.start.name ?? lastPayload?.from ?? "Origin";
+  const destName = selected?.end.name ?? lastPayload?.to ?? "Destination";
+
+  const ratingMap = useMemo(() => ratings, [ratings]);
 
   return (
-    <main className="mx-auto max-w-7xl px-4 py-6 sm:py-10">
-      <header className="mb-6 flex flex-col gap-2">
-        <h1 className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <BrandLogo surface="dark" height={32} priority className="-ml-2" />
-          <span className="text-base sm:text-lg font-medium text-slate-500">
-            know the road before you go
-          </span>
-        </h1>
-        <p className="text-slate-400 text-sm">
-          Weather-aware routing. Rule-based risk scoring + MLflow-served hazard
-          model, in your browser.
-        </p>
+    <main className="fr-shell">
+      <header className="fr-header">
+        <ThemeBrandLogo height={28} priority />
+        <SearchForm onSubmit={search} loading={loading} />
+        <button
+          type="button"
+          className="fr-link-btn fr-header__example"
+          onClick={cycleExample}
+        >
+          Example data
+        </button>
       </header>
 
-      <div className="mb-6 rounded-lg bg-slate-900/60 ring-1 ring-slate-800 p-4">
-        <SearchForm onSubmit={search} loading={loading} />
-        {data ? (
-          <div className="mt-3 flex flex-wrap gap-3 text-xs text-slate-400">
-            <SourceBadge label="Mapbox" value={data.source.mapbox} />
-            <SourceBadge label="Weather" value={data.source.weather} />
-            <SourceBadge label="MLflow" value={data.source.mlflow} />
+      {locationError ? (
+        <div className="fr-routes-error" role="status">
+          <div>
+            <h2 className="fr-routes-error__title">Place not found</h2>
+            <p className="fr-routes-error__body">{locationError}</p>
           </div>
-        ) : null}
-      </div>
-
-      {error ? (
-        <div className="mb-4 rounded-md bg-red-950/40 ring-1 ring-red-900 p-3 text-red-300 text-sm">
-          {error}
         </div>
       ) : null}
 
-      <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
-        <div className="h-[55vh] lg:h-[70vh]">
-          <MapView routes={data?.routes ?? []} selectedId={selectedId} />
-        </div>
+      {routeError ? (
+        <RoutesLoadError
+          onRetry={() => {
+            if (lastPayload) void search(lastPayload);
+          }}
+        />
+      ) : null}
 
-        <aside className="space-y-3">
-          {!data && !loading ? (
-            <p className="text-slate-400 text-sm">
-              Enter an origin and destination to see routes ranked by risk.
-            </p>
+      {data && !routeError ? (
+        <>
+          <div className="fr-trip">
+            <div>
+              <h1 className="fr-trip__title">
+                {originName} → {destName}
+              </h1>
+              <p className="fr-trip__meta">
+                Leaving {formatDepartureClock(departureTime)}
+                {weatherLabel ? (
+                  <>
+                    {" "}
+                    · {STRINGS["weather.label"]} · {weatherLabel}
+                  </>
+                ) : null}{" "}
+                · {data.routes.length} routes, in time order
+              </p>
+            </div>
+            <DifficultyLegendLink />
+          </div>
+
+          <DriveStackBand
+            routes={data.routes}
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+            ratings={ratingMap}
+            departureTime={departureTime}
+            onRetryDifficulty={() => {
+              if (data) void loadDifficulty(data.routes, departureTime);
+            }}
+          />
+
+          {selected ? (
+            <RouteStopStrip route={selected} departureTime={departureTime} />
           ) : null}
-          {data?.routes.map((r) => (
-            <RouteCard
-              key={r.id}
-              route={r}
-              selected={r.id === selectedId}
-              onSelect={() => setSelectedId(r.id)}
-            />
-          ))}
-        </aside>
-      </div>
-
-      {selected ? (
-        <section className="mt-8 rounded-lg bg-slate-900/60 ring-1 ring-slate-800 p-5">
-          <RouteDetail route={selected} />
-        </section>
+        </>
       ) : null}
-    </main>
-  );
-}
 
-function SourceBadge({
-  label,
-  value,
-}: {
-  label: string;
-  value: "live" | "mock" | "off";
-}) {
-  const color =
-    value === "live"
-      ? "bg-emerald-500/15 text-emerald-300 ring-emerald-700"
-      : value === "mock"
-      ? "bg-amber-500/15 text-amber-300 ring-amber-700"
-      : "bg-slate-500/15 text-slate-400 ring-slate-700";
-  return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 ring-1 ${color}`}>
-      <span className="h-1.5 w-1.5 rounded-full bg-current" />
-      {label}: {value}
-    </span>
+      {!data && !loading && !routeError && !locationError ? (
+        <p style={{ color: "var(--fr-text-secondary)", fontSize: 14 }}>
+          Search New England routes (ME, MA, CT, VT, RI), or load example data to
+          preview difficulty stars.
+        </p>
+      ) : null}
+
+      <footer className="fr-footer">
+        <span>Weather data: OpenWeather · Map: Mapbox</span>
+        <DifficultyScaleLine />
+      </footer>
+    </main>
   );
 }

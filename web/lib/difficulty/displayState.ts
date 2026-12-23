@@ -1,4 +1,5 @@
 import type { DifficultyResponse, DifficultyStars } from "./contract";
+import { isDifficultyStars } from "./stars";
 
 export type NotEnoughDataHint = "outsideCoverage" | "tryAgain";
 
@@ -24,9 +25,17 @@ export type DifficultyTransportFailure =
   | { type: "network" }
   | { type: "timeout" };
 
+function contractFallback(detail: string): DifficultyDisplayState {
+  if (typeof console !== "undefined" && typeof console.error === "function") {
+    console.error(`[difficulty] contract error: ${detail}`);
+  }
+  return { kind: "notEnoughData", hint: "tryAgain" };
+}
+
 /**
  * Maps API success or transport failure to UI display state.
- * Server `reason` stays server-only. 4xx stays a contract error (thrown).
+ * Server `reason` stays server-only. Invalid star values are never rounded.
+ * 4xx stays a contract error (thrown).
  */
 export function mapDifficultyToDisplayState(
   input:
@@ -39,13 +48,34 @@ export function mapDifficultyToDisplayState(
   }
 
   if (input.status === "ok") {
-    if (input.response.reason === "ok") {
-      return { kind: "rated", stars: input.response.stars };
+    // Runtime wire shape may violate the TS union; validate without rounding.
+    const response = input.response as {
+      stars: unknown;
+      reason: string;
+    };
+
+    if (response.reason === "ok") {
+      if (!isDifficultyStars(response.stars)) {
+        return contractFallback(
+          `ok response with stars outside half-star enum: ${String(response.stars)}`,
+        );
+      }
+      return { kind: "rated", stars: response.stars };
     }
-    if (input.response.reason === "out_of_coverage") {
+
+    if (response.stars !== null) {
+      return contractFallback(
+        `${response.reason} response must have stars=null, got ${String(response.stars)}`,
+      );
+    }
+
+    if (response.reason === "out_of_coverage") {
       return { kind: "notEnoughData", hint: "outsideCoverage" };
     }
-    return { kind: "notEnoughData", hint: "tryAgain" };
+    if (response.reason === "model_unavailable") {
+      return { kind: "notEnoughData", hint: "tryAgain" };
+    }
+    return contractFallback(`unknown reason: ${String(response.reason)}`);
   }
 
   const { failure } = input;

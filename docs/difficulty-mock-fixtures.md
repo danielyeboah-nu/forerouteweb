@@ -1,6 +1,11 @@
 # Mock `POST /api/difficulty` fixtures
 
-The mock is gated by **`DIFFICULTY_MOCK_ENABLED=true`**. When the flag is off (production default), `POST /api/difficulty` returns 404 and `/difficulty-mock` is not found. Staging Cloud Run sets the flag to `true`.
+The mock is gated by **`DIFFICULTY_MOCK_ENABLED=true`**. When the flag is off (production default):
+
+- if **`DIFFICULTY_API_URL`** is set (e.g. `http://localhost:8000`), `POST /api/difficulty` proxies to `${DIFFICULTY_API_URL}/v1/difficulty` (trailing slash stripped)
+- otherwise `POST /api/difficulty` returns 404
+
+`/difficulty-mock` is only available when the mock flag is on. Staging Cloud Run sets the mock flag to `true`.
 
 ```bash
 cd web && DIFFICULTY_MOCK_ENABLED=true npm ci && DIFFICULTY_MOCK_ENABLED=true npm run dev

@@ -7,6 +7,10 @@ import {
   resolveFixture,
 } from "@/lib/difficulty/fixtures";
 import { isDifficultyMockEnabled } from "@/lib/difficulty/mockEnabled";
+import {
+  difficultyApiBaseUrl,
+  proxyDifficultyUpstream,
+} from "@/lib/difficulty/proxyUpstream";
 import { validateDifficultyRequest } from "@/lib/difficulty/validateRequest";
 import { assertValidDifficultyResponse } from "@/lib/difficulty/validateResponse";
 import { COVERAGE_THRESHOLD, MODEL_VERSION, THRESHOLDS_VERSION } from "@/lib/difficulty";
@@ -14,12 +18,16 @@ import { COVERAGE_THRESHOLD, MODEL_VERSION, THRESHOLDS_VERSION } from "@/lib/dif
 export const runtime = "nodejs";
 
 /**
- * Mock POST /api/difficulty.
- * Deterministic per fixture_id. Does not change /api/routes or live product scoring.
- * Enabled only when DIFFICULTY_MOCK_ENABLED=true.
+ * POST /api/difficulty
+ * - DIFFICULTY_MOCK_ENABLED=true → deterministic fixtures
+ * - else DIFFICULTY_API_URL set → proxy to `${url}/v1/difficulty` (foreroute-api)
+ * - else → 404
  */
 export async function POST(req: Request) {
-  if (!isDifficultyMockEnabled()) {
+  const mockOn = isDifficultyMockEnabled();
+  const upstreamBase = difficultyApiBaseUrl();
+
+  if (!mockOn && !upstreamBase) {
     return NextResponse.json({ error: "not_found", message: "Not found" }, { status: 404 });
   }
 
@@ -32,7 +40,7 @@ export async function POST(req: Request) {
         error: "invalid_request",
         message: "Request body must be JSON",
       },
-      { status: 400 }
+      { status: 400 },
     );
   }
 
@@ -44,8 +52,15 @@ export async function POST(req: Request) {
         message: validatedRequest.message,
         details: validatedRequest.details,
       },
-      { status: 400 }
+      { status: 400 },
     );
+  }
+
+  if (!mockOn && upstreamBase) {
+    const proxied = await proxyDifficultyUpstream(validatedRequest.value, {
+      baseUrl: upstreamBase,
+    });
+    return NextResponse.json(assertValidDifficultyResponse(proxied.response));
   }
 
   const { fixture_id: fixtureId } = validatedRequest.value;
@@ -63,7 +78,7 @@ export async function POST(req: Request) {
           message: `Unknown fixture_id: ${fixtureId}`,
           details: [...FIXTURE_IDS],
         },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -73,7 +88,7 @@ export async function POST(req: Request) {
           error: "model_error",
           message: "Mock fixture forced an error response",
         },
-        { status: 503 }
+        { status: 503 },
       );
     }
 
@@ -91,7 +106,7 @@ export async function POST(req: Request) {
     console.error("[difficulty mock]", err);
     return NextResponse.json(
       { error: "model_error", message: "Internal mock error" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }
